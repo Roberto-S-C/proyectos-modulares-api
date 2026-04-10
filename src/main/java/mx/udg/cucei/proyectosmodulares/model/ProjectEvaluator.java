@@ -1,0 +1,19 @@
+package mx.udg.cucei.proyectosmodulares.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+
+@Entity
+@Table(name = "project_evaluators")
+@Data
+public class ProjectEvaluator {
+    @Id
+    @GeneratedValue(strategy = GenerationType.AUTO)
+    private int id;
+    @ManyToOne
+    @JoinColumn(name = "evaluator_id")
+    private Account evaluator;
+    @ManyToOne
+    @JoinColumn(name = "project_id")
+    private Project project;
+}
