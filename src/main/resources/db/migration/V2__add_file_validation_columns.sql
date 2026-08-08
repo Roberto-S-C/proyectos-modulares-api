@@ -1,0 +1,1 @@
+ALTER TABLE project_files ADD COLUMN mime_type_check TEXT, ADD COLUMN malware_check TEXT;

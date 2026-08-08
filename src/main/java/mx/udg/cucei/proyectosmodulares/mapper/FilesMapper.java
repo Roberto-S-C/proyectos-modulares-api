@@ -11,10 +11,13 @@ public class FilesMapper {
         return files.stream().map(
                 file -> new FileDto(
                         file.getId(),
-                        file.getLink(),
+                        file.getUrl(),
                         file.getStatus(),
                         file.getFileType()
                 )
         ).collect(Collectors.toList());
     }
+
+
+
 }

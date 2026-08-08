@@ -1,11 +1,12 @@
 package mx.udg.cucei.proyectosmodulares.dto;
 
+import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
 import mx.udg.cucei.proyectosmodulares.model.FileType;
 
 public record FileDto(
     int id,
     String link,
-    String status,
+    ProjectFileStatus status,
     FileType fileType
 ) {}
 
