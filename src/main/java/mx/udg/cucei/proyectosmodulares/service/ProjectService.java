@@ -2,12 +2,22 @@ package mx.udg.cucei.proyectosmodulares.service;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.*;
-import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
+import mx.udg.cucei.proyectosmodulares.exception.*;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
+import mx.udg.cucei.proyectosmodulares.model.Account;
 import mx.udg.cucei.proyectosmodulares.model.Project;
+import mx.udg.cucei.proyectosmodulares.model.ProjectFile;
+import mx.udg.cucei.proyectosmodulares.model.ProjectMember;
+import mx.udg.cucei.proyectosmodulares.repository.AccountRepository;
+import mx.udg.cucei.proyectosmodulares.repository.ProjectFileRepository;
+import mx.udg.cucei.proyectosmodulares.repository.ProjectMemberRepository;
 import mx.udg.cucei.proyectosmodulares.repository.ProjectRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URL;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +25,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProjectService {
     private final ProjectRepository projectRepository;
+    private final AccountRepository accountRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectFileService projectFileService;
+    private final AccountService accountService;
+    private final ModuleService moduleService;
+    private final FileTypeService fileTypeService;
+    private final ProjectFileRepository projectFileRepository;
+    private final S3Service s3Service;
 
     public List<ProjectDto> getAllProjects() {
         List<ProjectDto> projects = new ArrayList<ProjectDto>();
@@ -31,13 +49,6 @@ public class ProjectService {
         return ProjectMapper.projectToProjectDto(project);
     }
 
-    public ProjectDescriptionDto getProjectDescription(int id) {
-        Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
-
-        return ProjectMapper.projectToProjectDescriptionDto(project);
-    }
-
     public ProjectFilesDto getProjectFiles(int id) {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
@@ -52,17 +63,159 @@ public class ProjectService {
         return ProjectMapper.projectToProjectMembersDto(project);
     }
 
-    public ProjectCommentsDto getProjectComments(int id) {
-        Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
+    @Transactional
+    public ProjectDto createProject(CreateProjectDto projectDto, String userId) {
+        Account student = accountRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + userId + " Not Found"));
 
-        return ProjectMapper.projectToProjectCommentsDto(project);
+        // Check Student is not part of another project
+        if (student.getProjectMembership() != null) {
+            throw new ResourceNotAvailableException("Account " + userId + " is already a member of a project");
+        }
+
+        if (!isPresentationDateValid(projectDto.presentationDate())) {
+            throw new BadRequestException("Presentation Date is invalid");
+        }
+
+        Account advisor = accountRepository.findById(projectDto.advisorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " Not Found"));
+
+        if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + advisor.getId() + " can't be chosen as an Advisor");
+        if (!accountService.isAdvisorAvailable(advisor, projectDto.presentationDate())) {
+            throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available for " + projectDto.presentationDate());
+        }
+
+        if (!moduleService.areModulesValid(projectDto.modules().stream().toList())) {
+            throw new ResourceNotFoundException("Invalid Project Modules Provided");
+        }
+
+        Project newProject = ProjectMapper.createProjectDtoToProject(projectDto, advisor);
+        projectRepository.save(newProject);
+
+        ProjectMember membership = new ProjectMember();
+        membership.setMember(student);
+        membership.setProject(newProject);
+        projectMemberRepository.save(membership);
+
+        List<ProjectFile> projectFiles = projectFileService.createDefaultProjectFiles(newProject);
+        newProject.setFiles(projectFiles);
+
+        return ProjectMapper.projectToProjectDto(
+                projectRepository.findById(newProject.getId()).orElseThrow(() -> new ResourceNotFoundException("Unable to create project"))
+        );
     }
+
+    @Transactional
+    public ProjectDto updateProject(UpdateProjectDto projectDto, int projectId, String userId, String userRole) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project" + projectId + " Not Found"));
+
+        if (projectDto.getName() != null) project.setName(projectDto.getName());
+        if (projectDto.getDescription() != null) project.setDescription(projectDto.getDescription());
+
+        if (projectDto.getStatus() != null) {
+            if (!userRole.equals("ADMIN")) throw new UnauthorizedException("Required ADMIN role for this action");
+            project.setStatus(projectDto.getStatus());
+        }
+
+        if (projectDto.getPresentationDate() != null) {
+            if (!project.getStatus().equals("REVISION")) throw new ResourceNotAvailableException("Presentation Date can't be modified for this project");
+            if (!isPresentationDateValid(projectDto.getPresentationDate())) throw new BadRequestException("Invalid Presentation date");
+
+            if (projectDto.getAdvisorId() == null) throw new BadRequestException("Missing Advisor in the body of the request");
+            Account advisor = accountRepository.findById(projectDto.getAdvisorId()).orElseThrow(() -> new ResourceNotFoundException("Account " + projectDto.getAdvisorId() + " doesn't exist"));
+            if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + projectDto.getAdvisorId() + " can't be an Advisor");
+            if (!accountService.isAdvisorAvailable(advisor, projectDto.getPresentationDate())) throw new ResourceNotAvailableException("Account " + projectDto.getAdvisorId() + " is not available");
+            project.setPresentationDate(projectDto.getPresentationDate());
+            project.setAdvisor(advisor);
+        }
+
+        projectRepository.save(project);
+        return ProjectMapper.projectToProjectDto(project);
+    }
+
+    @Transactional
+    public ProjectMembersDto addProjectMember(int projectId, AddProjectMemberDto accountDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+
+        Account newMember = accountRepository.findById(accountDto.memberId())
+                .orElseThrow(() -> new ResourceNotFoundException("Account" + accountDto.memberId() + " Not Found"));
+
+        if (!newMember.getRole().equals("ALUMNO")) throw  new AccountNotEligibleException("Only Account with role ALUMNO can be added as project members");
+
+        if (newMember.getProjectMembership() != null) throw new ResourceNotAvailableException("Account " + accountDto.memberId() + " is part of another project");
+
+        if (project.getMembers().size() >= 3) throw new ResourceNotAvailableException("Project " + projectId + " can't have more members");
+
+        ProjectMember newMembership = new ProjectMember();
+        newMembership.setMember(newMember);
+        newMembership.setProject(project);
+        projectMemberRepository.save(newMembership);
+
+        List<ProjectMember> projectMembers = project.getMembers();
+        projectMembers.add(newMembership);
+        project.setMembers(projectMembers);
+        projectRepository.save(project);
+
+        return ProjectMapper.projectToProjectMembersDto(project);
+    }
+
+    public void addProjectEvaluator(int projectId, String memberId) {
+
+    }
+    @Transactional
+    public URL generateUploadUrl(int projectId, UploadFileDto file) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+
+        ProjectFile projectFile = projectFileRepository.findById(file.id())
+                .orElseThrow(() -> new ResourceNotFoundException("File " + file.id() + " Not Found"));
+
+        if (!fileTypeService.isValidMimeType(projectFile.getFileType(), file)) {
+            throw new ConflictException("The File Mime Type is incorrect");
+        }
+
+        if (projectFile.getStatus().equals(ProjectFileStatus.APROVADO)) {
+            throw new ResourceNotAvailableException("Approved files can't be modified");
+        }
+
+        String fileKey = "projects/" + project.getId() + "/" + projectFile.getId();
+        projectFile.setUrl(fileKey);
+        projectFile.setStatus(ProjectFileStatus.CARGANDO);
+        projectFileRepository.save(projectFile);
+        return s3Service.createPresignedUrl(fileKey, file);
+    }
+
 
     public ProjectModulesDto getProjectModules(int id) {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
 
         return ProjectMapper.projectToProjectModulesDto(project);
+    }
+
+    public static boolean isPresentationDateValid(String presentationDate) {
+        LocalDate now = LocalDate.now();
+        int currentYear = now.getYear();
+        int nextYear = currentYear + 1;
+        int month = now.getMonthValue();
+
+        if (month >= 1 && month <=4) {
+            if (presentationDate.equals(currentYear + "A") || presentationDate.equals(currentYear + "B")) {
+                return true;
+            }
+        }
+        else if (month >= 5 && month <= 10) {
+            if (presentationDate.equals(currentYear + "B") || presentationDate.equals(nextYear + "A")) {
+                return true;
+            }
+        }
+        else if (month >= 11 && month <= 12) {
+            if (presentationDate.equals(nextYear  + "A") || presentationDate.equals(nextYear  + "B")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

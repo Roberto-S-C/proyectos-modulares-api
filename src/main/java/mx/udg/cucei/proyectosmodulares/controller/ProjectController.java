@@ -1,13 +1,15 @@
 package mx.udg.cucei.proyectosmodulares.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.*;
 import mx.udg.cucei.proyectosmodulares.service.ProjectService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
+import java.net.URL;
 import java.util.List;
 
 @RestController
@@ -17,6 +19,7 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public List<ProjectDto> getProjects() {
         return projectService.getAllProjects();
     }
@@ -26,19 +29,15 @@ public class ProjectController {
         return projectService.getProject(id);
     }
 
-    @GetMapping("/{id}/description")
-    public ProjectDescriptionDto getProjectDescription(@PathVariable int id) {
-        return projectService.getProjectDescription(id);
+    @PostMapping
+    @PreAuthorize("hasRole('ALUMNO')")
+    public ProjectDto createProject(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateProjectDto projectDto) {
+        return projectService.createProject(projectDto, jwt.getSubject());
     }
-
-//    @GetMapping("/{id}/evaluation")
-//    public List<ProjectFileDto> getProjectFiles(@PathVariable int id) {
-//
-//    }
-
-    @GetMapping("/{id}/files")
-    public ProjectFilesDto getProjectFiles(@PathVariable int id) {
-        return projectService.getProjectFiles(id);
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectDto updateProject(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UpdateProjectDto project) {
+        return projectService.updateProject(project, id, jwt.getSubject(), jwt.getClaim("role"));
     }
 
     @GetMapping("/{id}/members")
@@ -46,14 +45,26 @@ public class ProjectController {
         return projectService.getProjectMembers(id);
     }
 
+    @PostMapping("/{id}/members")
+    @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectMembersDto addProjectMember(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody AddProjectMemberDto member) {
+        return projectService.addProjectMember(id, member);
+    }
+
     @GetMapping("/{id}/modules")
     public ProjectModulesDto getProjectModules(@PathVariable int id) {
         return projectService.getProjectModules(id);
     }
 
-    @GetMapping("/{id}/comments")
-    public ProjectCommentsDto getProjectComments(@PathVariable int id) {
-        return projectService.getProjectComments(id);
+    @GetMapping("/{id}/files")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectFilesDto getProjectFiles(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        return projectService.getProjectFiles(id);
     }
 
+    @PostMapping("/{id}/files/upload-url")
+    @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public URL generateUploadUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UploadFileDto file) {
+        return projectService.generateUploadUrl(id, file);
+    }
 }
