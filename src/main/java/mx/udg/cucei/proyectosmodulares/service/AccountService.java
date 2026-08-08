@@ -47,4 +47,26 @@ public class AccountService {
 
         return AccountMapper.accountsToAccountsDto(accountRepository.findAll(spec));
     }
+
+    public List<AccountDto> availableMembers() {
+        return AccountMapper.accountsToAccountsDto(
+                accountRepository.findAll(AccountSpecification.availableMembers())
+        );
+    }
+
+    public List<AccountDto> availableAdvisors(String presentationDate) {
+        return AccountMapper.accountsToAccountsDto(
+                accountRepository.findAll(AccountSpecification.availableAdvisors(presentationDate))
+        );
+    }
+    public boolean isAdvisor (Account account) {
+        return account.getEmail().endsWith("@academicos.udg.mx");
+    }
+
+    public boolean isAdvisorAvailable (Account account, String presentationDate) {
+        List<AccountDto> availableAdvisors = availableAdvisors(presentationDate);
+        return availableAdvisors.stream()
+                .filter(advisor -> advisor.id().equals(account.getId()))
+                .findAny().isPresent();
+    }
 }

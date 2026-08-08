@@ -5,6 +5,7 @@ import mx.udg.cucei.proyectosmodulares.dto.AccountDetailsDto;
 import mx.udg.cucei.proyectosmodulares.dto.AccountDto;
 import mx.udg.cucei.proyectosmodulares.dto.CreateAccountDto;
 import mx.udg.cucei.proyectosmodulares.service.AccountService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,5 +32,17 @@ public class AccountController {
     @PostMapping
     public CreateAccountDto createAccount(@RequestBody CreateAccountDto newAccount) {
         return accountService.createAccount(newAccount);
+    }
+
+    @GetMapping("available-members")
+    @PreAuthorize("hasAnyRole('ALUMNO')")
+    public  List<AccountDto> getAvailableMembers() {
+        return accountService.availableMembers();
+    }
+
+    @GetMapping("available-advisors")
+    @PreAuthorize("hasAnyRole('ALUMNO')")
+    public  List<AccountDto> getAvailableAdvisors(@RequestParam String presentationDate) {
+        return accountService.availableAdvisors(presentationDate);
     }
 }
