@@ -2,6 +2,7 @@ package mx.udg.cucei.proyectosmodulares.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 
 import java.util.List;
 
@@ -10,25 +11,23 @@ import java.util.List;
 @Data
 public class Project {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     private String name;
     private String description;
-    private String status; // Revisión, Rechazado, Aceptado
-    private String presentation_date;
+    @Enumerated(EnumType.STRING)
+    private ProjectStatus status; // REVISION, RECHAZADO, ACEPTADO
+    @Column(name = "presentation_date")
+    private String presentationDate;
     @OneToOne
     @JoinColumn(name = "advisor_id")
     private Account advisor;
-    @OneToMany(mappedBy = "project", cascade = CascadeType.ALL)
-    private List<ProjectImage> images;
    @OneToMany(mappedBy = "project")
     private List<ProjectFile> files;
    @OneToMany(mappedBy = "project")
     private List<ProjectMember> members;
    @OneToMany(mappedBy = "project")
     private List<ProjectEvaluator> evaluators;
-   @OneToMany(mappedBy = "project")
-    private List<Comment> comments;
    @OneToMany(mappedBy = "project")
     private List<ProjectModule> modules;
 }

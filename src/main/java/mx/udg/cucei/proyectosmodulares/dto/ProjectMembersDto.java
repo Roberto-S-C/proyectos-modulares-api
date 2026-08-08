@@ -7,7 +7,7 @@ public record ProjectMembersDto(
         String name,
         AccountDto advisor,
         List<AccountDto> members,
-        List<ImageDto> images
+        String coverImageUrl
 //        List<AccountDto> evaluators
 ) {}
 

@@ -6,6 +6,6 @@ public record ProjectModulesDto(
         int id,
         String name,
         List<ProjectModuleDto> modules,
-        List<ImageDto> images
+        String coverImageUrl
 ) {}
 

@@ -6,7 +6,6 @@ import java.util.List;
 public record ProjectFilesDto(
         int id,
         String name,
-        List<FileDto> files,
-        List<ImageDto> images
+        List<FileDto> files
 ) {}
 

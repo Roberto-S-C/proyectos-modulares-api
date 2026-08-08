@@ -1,12 +1,13 @@
 package mx.udg.cucei.proyectosmodulares.dto;
 
-import java.util.List;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 
 public record ProjectDto(
         int id,
         String name,
-        String status,
-        String presentation_date,
-        List<ImageDto> images
+        ProjectStatus status,
+        String description,
+        String presentationDate,
+        String coverImageUrl
 ) {}
 
