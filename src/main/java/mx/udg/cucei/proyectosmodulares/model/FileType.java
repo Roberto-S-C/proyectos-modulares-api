@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 public class FileType {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     int id;
     String name;
     String format;

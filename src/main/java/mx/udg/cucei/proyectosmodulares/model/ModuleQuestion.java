@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 public class ModuleQuestion {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     int id;
     String question;
     @ManyToOne

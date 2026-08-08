@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 public class ProjectModule {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     private String status; // Revisión, Rechazado, Aprovado
     @ManyToOne

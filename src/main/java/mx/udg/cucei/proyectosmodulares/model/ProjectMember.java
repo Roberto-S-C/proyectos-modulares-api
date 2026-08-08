@@ -13,7 +13,7 @@ import lombok.Data;
 @Data
 public class ProjectMember {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     @OneToOne
     @JoinColumn(name = "member_id")
