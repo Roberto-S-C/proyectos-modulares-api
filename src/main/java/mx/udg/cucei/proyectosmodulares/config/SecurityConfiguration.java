@@ -9,17 +9,18 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.DefaultSecurityFilterChain;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true, securedEnabled = true, jsr250Enabled = true)
-@Profile("!prod")
+@Profile("prod")
 public class SecurityConfiguration {
-    private static final String ISSUER = "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_KgY5zciHq";
+    private static final String ISSUER = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_VU7M4RK0i";
 
     @Bean
-    public DefaultSecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public DefaultSecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
 
         http
                 // Stateless API
@@ -33,12 +34,12 @@ public class SecurityConfiguration {
 
 
                 .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll()
+                        .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->
                                 jwt.jwtAuthenticationConverter(
-                                        new CognitoJwtAuthenticationConverter()
+                                        jwtAuthenticationConverter
                                 )
                         )
                 );
@@ -55,13 +56,13 @@ public class SecurityConfiguration {
         OAuth2TokenValidator<Jwt> withIssuer =
                 JwtValidators.createDefaultWithIssuer(ISSUER);
 
-        OAuth2TokenValidator<Jwt> cognitoValidator =
-                new CognitoJwtValidator();
+        OAuth2TokenValidator<Jwt> jwtValidator =
+                new JwtValidator();
 
         decoder.setJwtValidator(
                 new DelegatingOAuth2TokenValidator<>(
                         withIssuer,
-                        cognitoValidator
+                        jwtValidator
                 )
         );
 

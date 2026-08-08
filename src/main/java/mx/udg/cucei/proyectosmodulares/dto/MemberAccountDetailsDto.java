@@ -1,5 +1,7 @@
 package mx.udg.cucei.proyectosmodulares.dto;
 
+import java.util.Optional;
+
 public record MemberAccountDetailsDto(
         String id,
         String name,
@@ -7,6 +9,6 @@ public record MemberAccountDetailsDto(
         String email,
         String profile_picture,
         String role,
-        ProjectDto project
+        Optional<ProjectDto> project
 ) implements AccountDetailsDto{}
 

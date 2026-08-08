@@ -7,6 +7,7 @@ import mx.udg.cucei.proyectosmodulares.model.ProjectEvaluator;
 import mx.udg.cucei.proyectosmodulares.model.ProjectMember;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class AccountMapper {
@@ -14,7 +15,7 @@ public class AccountMapper {
         AccountDetailsDto accountDetails;
 
         switch (account.getRole()){
-            case "ROLE_USUARIO" -> accountDetails = new UserAccountDetailsDto(
+            case "USUARIO" -> accountDetails = new UserAccountDetailsDto(
                     account.getId(),
                     account.getName(),
                     account.getLastname(),
@@ -22,16 +23,17 @@ public class AccountMapper {
                     account.getProfilePicture(),
                     account.getRole()
             );
-            case "ROLE_ALUMNO" -> accountDetails = new MemberAccountDetailsDto(
+            case "ALUMNO" -> accountDetails = new MemberAccountDetailsDto(
                     account.getId(),
                     account.getName(),
                     account.getLastname(),
                     account.getEmail(),
                     account.getProfilePicture(),
                     account.getRole(),
-                    ProjectMapper.projectToProjectDto(account.getProjectMembership().getProject())
+                    Optional.ofNullable(account.getProjectMembership())
+                            .map(pm -> ProjectMapper.projectToProjectDto(pm.getProject()))
             );
-            case "ROLE_EVALUADOR" -> accountDetails = new EvaluatorAccountDetailsDto(
+            case "EVALUADOR" -> accountDetails = new EvaluatorAccountDetailsDto(
                     account.getId(),
                     account.getName(),
                     account.getLastname(),
@@ -40,7 +42,7 @@ public class AccountMapper {
                     account.getProfilePicture(),
                     ProjectMapper.projectEvaluationsToProjectsDto(account.getProjectEvaluations())
             );
-            case "ROLE_ADMIN" -> accountDetails = new AdminAccountDetailsDto(
+            case "ADMIN" -> accountDetails = new AdminAccountDetailsDto(
                     account.getId(),
                     account.getName(),
                     account.getLastname(),
@@ -62,7 +64,7 @@ public class AccountMapper {
         account.setLastname(accountDto.lastname());
         account.setEmail(accountDto.email());
         account.setProfilePicture(accountDto.profile_picture());
-        account.setRole("ROLE_USUARIO");
+        account.setRole("USUARIO");
 
         return account;
     }
