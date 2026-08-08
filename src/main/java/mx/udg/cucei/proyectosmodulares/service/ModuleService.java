@@ -2,11 +2,9 @@ package mx.udg.cucei.proyectosmodulares.service;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
-import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionsDto;
-import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
 import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
-import mx.udg.cucei.proyectosmodulares.repository.ModuleRepository;
 import mx.udg.cucei.proyectosmodulares.model.Module;
+import mx.udg.cucei.proyectosmodulares.repository.ModuleRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -23,8 +21,11 @@ public class ModuleService {
         return modules;
     }
 
-    public ModuleQuestionsDto getModuleQuestions(int id) {
-        Module module = moduleRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Módulo " + id + "no existe"));
-        return ModuleMapper.moduleToModuleQuestionsDto(module);
+    public boolean areModulesValid(List<Integer> modules) {
+        List<Module> validModules = new ArrayList<Module>();
+        moduleRepository.findAllById(modules).forEach(module -> validModules.add(module));
+
+        if (modules.size() == validModules.size()) return true;
+        return false;
     }
 }
