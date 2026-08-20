@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.*;
 import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
 import mx.udg.cucei.proyectosmodulares.exception.*;
+import mx.udg.cucei.proyectosmodulares.integration.cloudFront.CloudFrontService;
+import mx.udg.cucei.proyectosmodulares.integration.fileStorage.S3Service;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.Account;
 import mx.udg.cucei.proyectosmodulares.model.Project;
@@ -33,6 +35,7 @@ public class ProjectService {
     private final FileTypeService fileTypeService;
     private final ProjectFileRepository projectFileRepository;
     private final S3Service s3Service;
+    private final CloudFrontService cloudFrontService;
 
     public List<ProjectDto> getAllProjects() {
         List<ProjectDto> projects = new ArrayList<ProjectDto>();
@@ -90,15 +93,14 @@ public class ProjectService {
         }
 
         Project newProject = ProjectMapper.createProjectDtoToProject(projectDto, advisor);
+        List<ProjectFile> projectFiles = projectFileService.createDefaultProjectFiles(newProject);
+        newProject.setFiles(projectFiles);
         projectRepository.save(newProject);
 
         ProjectMember membership = new ProjectMember();
         membership.setMember(student);
         membership.setProject(newProject);
         projectMemberRepository.save(membership);
-
-        List<ProjectFile> projectFiles = projectFileService.createDefaultProjectFiles(newProject);
-        newProject.setFiles(projectFiles);
 
         return ProjectMapper.projectToProjectDto(
                 projectRepository.findById(newProject.getId()).orElseThrow(() -> new ResourceNotFoundException("Unable to create project"))
@@ -164,6 +166,7 @@ public class ProjectService {
     public void addProjectEvaluator(int projectId, String memberId) {
 
     }
+
     @Transactional
     public URL generateUploadUrl(int projectId, UploadFileDto file) {
         Project project = projectRepository.findById(projectId)
@@ -171,6 +174,10 @@ public class ProjectService {
 
         ProjectFile projectFile = projectFileRepository.findById(file.id())
                 .orElseThrow(() -> new ResourceNotFoundException("File " + file.id() + " Not Found"));
+
+        if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
+            throw new UnauthorizedException("User doesn't have permission to access this file");
+        }
 
         if (!fileTypeService.isValidMimeType(projectFile.getFileType(), file)) {
             throw new ConflictException("The File Mime Type is incorrect");
@@ -180,11 +187,51 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Approved files can't be modified");
         }
 
-        String fileKey = "projects/" + project.getId() + "/" + projectFile.getId();
+        String fileKey;
+        if (file.mimeType().equals("image/jpeg")) {
+            // Files stored on /images are Publicly Accessible
+            fileKey = "projects/" + project.getId() + "/images/" + projectFile.getId();
+        }
+        else {
+            // Files stored on /project/{id}/{fileId} are not Publicly Accessible
+            fileKey = "projects/" + project.getId() + "/" + projectFile.getId();
+        }
         projectFile.setUrl(fileKey);
         projectFile.setStatus(ProjectFileStatus.CARGANDO);
         projectFileRepository.save(projectFile);
         return s3Service.createPresignedUrl(fileKey, file);
+    }
+
+    public URL getFileSignedUrl(int projectId, int fileId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+
+        ProjectFile projectFile = projectFileRepository.findById(fileId)
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+
+        if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
+            throw new UnauthorizedException("User doesn't have permission to access this file");
+        }
+
+        if (!projectFileService.isProjectFileAccessible(projectFile)) {
+            throw new ResourceNotAvailableException("The requested file is can't be accessed");
+        }
+
+        return cloudFrontService.createFileUrl(projectId, fileId);
+    }
+
+    public ProjectFileStatus getProjectFileStatus(int projectId, int fileId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+
+        ProjectFile projectFile = projectFileRepository.findById(fileId)
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+
+        if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
+            throw new UnauthorizedException("User doesn't have permission to access this file");
+        }
+
+        return projectFile.getStatus();
     }
 
 

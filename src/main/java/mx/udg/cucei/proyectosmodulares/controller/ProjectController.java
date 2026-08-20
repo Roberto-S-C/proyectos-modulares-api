@@ -3,6 +3,7 @@ package mx.udg.cucei.proyectosmodulares.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.*;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
 import mx.udg.cucei.proyectosmodulares.service.ProjectService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -66,5 +67,17 @@ public class ProjectController {
     @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public URL generateUploadUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UploadFileDto file) {
         return projectService.generateUploadUrl(id, file);
+    }
+
+    @GetMapping("/{id}/files/{fileId}/signed-url")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public URL getFileSignedUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
+        return projectService.getFileSignedUrl(id, fileId);
+    }
+
+    @GetMapping("/{id}/files/{fileId}/status")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectFileStatus getProjectFileStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
+        return projectService.getProjectFileStatus(id, fileId);
     }
 }

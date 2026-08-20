@@ -34,4 +34,16 @@ public class ProjectFileService {
         projectFileRepository.saveAll(projectFiles);
         return projectFiles;
     }
+
+    public boolean fileBelongsToProject(int projectId, ProjectFile file) {
+        if (file.getProject().getId() == projectId) return true;
+        return false;
+    }
+
+    public boolean isProjectFileAccessible(ProjectFile file) {
+        ProjectFileStatus fileStatus = file.getStatus();
+        if (fileStatus.equals(ProjectFileStatus.CARGANDO) || fileStatus.equals(ProjectFileStatus.FALLIDO) || fileStatus.equals(ProjectFileStatus.FALTANTE)) return false;
+        return true;
+    }
+
 }
