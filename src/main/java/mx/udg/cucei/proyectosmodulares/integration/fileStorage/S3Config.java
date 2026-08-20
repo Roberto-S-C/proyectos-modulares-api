@@ -1,4 +1,4 @@
-package mx.udg.cucei.proyectosmodulares.config;
+package mx.udg.cucei.proyectosmodulares.integration.fileStorage;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

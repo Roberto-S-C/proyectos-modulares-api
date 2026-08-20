@@ -2,7 +2,6 @@ package mx.udg.cucei.proyectosmodulares.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -15,7 +14,6 @@ import org.springframework.security.web.DefaultSecurityFilterChain;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true, securedEnabled = true, jsr250Enabled = true)
-@Profile("prod")
 public class SecurityConfiguration {
     private static final String ISSUER = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_VU7M4RK0i";
 
@@ -26,7 +24,6 @@ public class SecurityConfiguration {
                 // Stateless API
                 .sessionManagement(session ->
                         session.disable())
-//                .requiresChannel(ccr -> ccr.anyRequest().requiresSecure())
                 .csrf(csrf -> csrf.disable())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())

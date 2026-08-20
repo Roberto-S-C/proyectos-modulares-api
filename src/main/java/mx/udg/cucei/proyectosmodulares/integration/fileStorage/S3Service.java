@@ -1,4 +1,4 @@
-package mx.udg.cucei.proyectosmodulares.service;
+package mx.udg.cucei.proyectosmodulares.integration.fileStorage;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.UploadFileDto;
