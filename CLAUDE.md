@@ -21,6 +21,9 @@ mvnw test
 # Run a single test class
 mvnw test -Dtest=ClassName
 
+# Package application
+mvnw package -Dmaven.test.skip
+
 # Database Migration
 mvnw flyway:migrate -Dflyway.url="" -Dflyway.user="" -Dflyway.password=""
 ```
