@@ -63,6 +63,12 @@ public class ProjectController {
         return projectService.getProjectFiles(id);
     }
 
+    @GetMapping("/{id}/files/{fileId}")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public FileDetailsDto getFileDetails(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
+        return projectService.getFileDetails(id, fileId);
+    }
+
     @PostMapping("/{id}/files/upload-url")
     @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public URL generateUploadUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UploadFileDto file) {

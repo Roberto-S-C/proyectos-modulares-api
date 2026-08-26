@@ -6,6 +6,7 @@ import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
 import mx.udg.cucei.proyectosmodulares.exception.*;
 import mx.udg.cucei.proyectosmodulares.integration.cloudFront.CloudFrontService;
 import mx.udg.cucei.proyectosmodulares.integration.fileStorage.S3Service;
+import mx.udg.cucei.proyectosmodulares.mapper.FilesMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.Account;
 import mx.udg.cucei.proyectosmodulares.model.Project;
@@ -165,6 +166,16 @@ public class ProjectService {
 
     public void addProjectEvaluator(int projectId, String memberId) {
 
+    }
+
+    public FileDetailsDto getFileDetails(int projectId, int fileId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+
+        ProjectFile projectFile = projectFileRepository.findById(fileId)
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+
+        return FilesMapper.fileToFileDetailsDto(projectFile);
     }
 
     @Transactional
