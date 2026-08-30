@@ -19,7 +19,7 @@ public class Project {
     private ProjectStatus status; // REVISION, RECHAZADO, ACEPTADO
     @Column(name = "presentation_date")
     private String presentationDate;
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "advisor_id")
     private Account advisor;
    @OneToMany(mappedBy = "project")

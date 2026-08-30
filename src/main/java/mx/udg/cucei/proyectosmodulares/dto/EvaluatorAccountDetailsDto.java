@@ -8,7 +8,8 @@ public record EvaluatorAccountDetailsDto(
         String lastname,
         String email,
         String role,
-        String profile_picture,
-        List<ProjectDto> projects
+        String profilePicture,
+        List<ProjectDto> advisedProjects,
+        List<ProjectDto> evaluatedProjects
 ) implements AccountDetailsDto{}
 

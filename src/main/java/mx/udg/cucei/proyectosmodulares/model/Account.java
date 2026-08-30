@@ -1,15 +1,14 @@
 package mx.udg.cucei.proyectosmodulares.model;
 
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 
 import java.util.List;
 
 
 @Entity
 @Table(name = "accounts")
-@Getter @Setter
+@Data
 public class Account {
     @Id
     private String id;
@@ -21,6 +20,8 @@ public class Account {
     private String role;
     @OneToOne(mappedBy = "member")
     private ProjectMember projectMembership;
+    @OneToMany(mappedBy = "advisor")
+    private List<Project> advisedProjects;
     @OneToMany(mappedBy = "evaluator")
-    private List<ProjectEvaluator> projectEvaluations;
+    private List<ProjectEvaluator> evaluatedProjects;
 }

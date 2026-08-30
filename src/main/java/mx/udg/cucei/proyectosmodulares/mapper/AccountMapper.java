@@ -40,7 +40,10 @@ public class AccountMapper {
                     account.getEmail(),
                     account.getRole(),
                     account.getProfilePicture(),
-                    ProjectMapper.projectEvaluationsToProjectsDto(account.getProjectEvaluations())
+                    account.getAdvisedProjects().stream().map(
+                            project -> ProjectMapper.projectToProjectDto(project)
+                    ).collect(Collectors.toList()),
+                    ProjectMapper.projectEvaluationsToProjectsDto(account.getEvaluatedProjects())
             );
             case "ADMIN" -> accountDetails = new AdminAccountDetailsDto(
                     account.getId(),

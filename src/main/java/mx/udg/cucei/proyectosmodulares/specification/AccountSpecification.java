@@ -1,7 +1,6 @@
 package mx.udg.cucei.proyectosmodulares.specification;
 
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Subquery;
+import jakarta.persistence.criteria.*;
 import mx.udg.cucei.proyectosmodulares.model.Account;
 import mx.udg.cucei.proyectosmodulares.model.Project;
 import org.springframework.data.jpa.domain.Specification;
