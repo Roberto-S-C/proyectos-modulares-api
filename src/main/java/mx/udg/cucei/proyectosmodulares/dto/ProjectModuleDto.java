@@ -1,9 +1,11 @@
 package mx.udg.cucei.proyectosmodulares.dto;
 
+import mx.udg.cucei.proyectosmodulares.enums.ProjectModuleStatus;
+
 public record ProjectModuleDto(
         int id,
         String name,
-        String status
+        ProjectModuleStatus status
 ) {}
 
 

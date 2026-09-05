@@ -2,6 +2,7 @@ package mx.udg.cucei.proyectosmodulares.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectModuleStatus;
 
 @Entity
 @Table(name = "project_modules")
@@ -10,7 +11,8 @@ public class ProjectModule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
-    private String status; // Revisión, Rechazado, Aprovado
+    @Enumerated(EnumType.STRING)
+    private ProjectModuleStatus status; // Revisión, Rechazado, Aprovado
     @ManyToOne
     @JoinColumn(name = "project_id")
     private Project project;

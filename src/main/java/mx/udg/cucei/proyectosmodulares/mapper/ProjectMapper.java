@@ -68,6 +68,7 @@ public class ProjectMapper {
                 project.getId(),
                 project.getName(),
                 modules,
+                project.getStatus(),
                 getCoverImageUrl(project)
         );
 
