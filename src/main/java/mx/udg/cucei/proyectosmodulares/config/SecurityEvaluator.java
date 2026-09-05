@@ -1,19 +1,33 @@
 package mx.udg.cucei.proyectosmodulares.config;
 
 import lombok.RequiredArgsConstructor;
-import mx.udg.cucei.proyectosmodulares.exception.UnauthorizedException;
+import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
+import mx.udg.cucei.proyectosmodulares.model.Project;
 import mx.udg.cucei.proyectosmodulares.model.ProjectMember;
 import mx.udg.cucei.proyectosmodulares.repository.ProjectMemberRepository;
+import mx.udg.cucei.proyectosmodulares.repository.ProjectRepository;
 import org.springframework.stereotype.Component;
+
+import java.util.Optional;
 
 @Component("securityEvaluator")
 @RequiredArgsConstructor
 public class SecurityEvaluator {
     private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectRepository projectRepository;
 
     public boolean isProjectMember(String userId, int projectId) {
-        ProjectMember membership = projectMemberRepository.findByMemberId(userId)
-                .orElseThrow(() -> new UnauthorizedException("User doesn't have permissions to access the project"));
-        return membership.getProject().getId() == projectId;
+        Optional<ProjectMember> membership = projectMemberRepository.findByMemberId(userId);
+        return membership.isPresent() && membership.get().getProject().getId() == projectId;
     }
+
+    public boolean isProjectAdvisor(String userId, int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " doesn't exist"));
+        return project.getAdvisor().getId().equals(userId);
+    }
+
+//    public boolean isProjectEvaluator(String userId, int projectId) {
+
+//    }
 }

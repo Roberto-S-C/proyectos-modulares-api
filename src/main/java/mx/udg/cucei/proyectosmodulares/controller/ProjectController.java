@@ -20,7 +20,6 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
     public List<ProjectDto> getProjects() {
         return projectService.getAllProjects();
     }
@@ -36,7 +35,7 @@ public class ProjectController {
         return projectService.createProject(projectDto, jwt.getSubject());
     }
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public ProjectDto updateProject(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UpdateProjectDto project) {
         return projectService.updateProject(project, id, jwt.getSubject(), jwt.getClaim("role"));
     }
@@ -58,13 +57,13 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/files")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public ProjectFilesDto getProjectFiles(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         return projectService.getProjectFiles(id);
     }
 
     @GetMapping("/{id}/files/{fileId}")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public FileDetailsDto getFileDetails(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
         return projectService.getFileDetails(id, fileId);
     }
@@ -76,7 +75,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/files/{fileId}/signed-url")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public URL getFileSignedUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
         return projectService.getFileSignedUrl(id, fileId);
     }
