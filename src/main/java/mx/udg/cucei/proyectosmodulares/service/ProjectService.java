@@ -6,16 +6,11 @@ import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
 import mx.udg.cucei.proyectosmodulares.exception.*;
 import mx.udg.cucei.proyectosmodulares.integration.cloudFront.CloudFrontService;
 import mx.udg.cucei.proyectosmodulares.integration.fileStorage.S3Service;
+import mx.udg.cucei.proyectosmodulares.mapper.FileReviewMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.FilesMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
-import mx.udg.cucei.proyectosmodulares.model.Account;
-import mx.udg.cucei.proyectosmodulares.model.Project;
-import mx.udg.cucei.proyectosmodulares.model.ProjectFile;
-import mx.udg.cucei.proyectosmodulares.model.ProjectMember;
-import mx.udg.cucei.proyectosmodulares.repository.AccountRepository;
-import mx.udg.cucei.proyectosmodulares.repository.ProjectFileRepository;
-import mx.udg.cucei.proyectosmodulares.repository.ProjectMemberRepository;
-import mx.udg.cucei.proyectosmodulares.repository.ProjectRepository;
+import mx.udg.cucei.proyectosmodulares.model.*;
+import mx.udg.cucei.proyectosmodulares.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +30,7 @@ public class ProjectService {
     private final ModuleService moduleService;
     private final FileTypeService fileTypeService;
     private final ProjectFileRepository projectFileRepository;
+    private final FileReviewRepository fileReviewRepository;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
 
@@ -48,21 +44,21 @@ public class ProjectService {
 
     public ProjectDto getProject(int id) {
         Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " not found"));
 
         return ProjectMapper.projectToProjectDto(project);
     }
 
     public ProjectFilesDto getProjectFiles(int id) {
         Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " not found"));
 
         return ProjectMapper.projectToProjectFilesDto(project);
     }
 
     public ProjectMembersDto getProjectMembers(int id) {
         Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " not found"));
 
         return ProjectMapper.projectToProjectMembersDto(project);
     }
@@ -70,7 +66,7 @@ public class ProjectService {
     @Transactional
     public ProjectDto createProject(CreateProjectDto projectDto, String userId) {
         Account student = accountRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Account " + userId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + userId + " not found"));
 
         // Check Student is not part of another project
         if (student.getProjectMembership() != null) {
@@ -82,7 +78,7 @@ public class ProjectService {
         }
 
         Account advisor = accountRepository.findById(projectDto.advisorId())
-                .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " not found"));
 
         if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + advisor.getId() + " can't be chosen as an Advisor");
         if (!accountService.isAdvisorAvailable(advisor, projectDto.presentationDate())) {
@@ -111,7 +107,7 @@ public class ProjectService {
     @Transactional
     public ProjectDto updateProject(UpdateProjectDto projectDto, int projectId, String userId, String userRole) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project" + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project" + projectId + " not found"));
 
         if (projectDto.getName() != null) project.setName(projectDto.getName());
         if (projectDto.getDescription() != null) project.setDescription(projectDto.getDescription());
@@ -140,10 +136,10 @@ public class ProjectService {
     @Transactional
     public ProjectMembersDto addProjectMember(int projectId, AddProjectMemberDto accountDto) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
         Account newMember = accountRepository.findById(accountDto.memberId())
-                .orElseThrow(() -> new ResourceNotFoundException("Account" + accountDto.memberId() + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account" + accountDto.memberId() + " not found"));
 
         if (!newMember.getRole().equals("ALUMNO")) throw  new AccountNotEligibleException("Only Account with role ALUMNO can be added as project members");
 
@@ -168,23 +164,33 @@ public class ProjectService {
 
     }
 
-    public FileDetailsDto getFileDetails(int projectId, int fileId) {
+    public FileDto getFileDetails(int projectId, int fileId) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
         ProjectFile projectFile = projectFileRepository.findById(fileId)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " not found"));
 
-        return FilesMapper.fileToFileDetailsDto(projectFile);
+        return FilesMapper.fileToFileDto(projectFile);
+    }
+
+    public List<FileReviewDto> getFileReviews(int projectId, int fileId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectFile projectFile = projectFileRepository.findById(fileId)
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " not found"));
+
+        return FileReviewMapper.fileReviewsToFileReviewsDto(projectFile.getReviews());
     }
 
     @Transactional
     public URL generateUploadUrl(int projectId, UploadFileDto file) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
         ProjectFile projectFile = projectFileRepository.findById(file.id())
-                .orElseThrow(() -> new ResourceNotFoundException("File " + file.id() + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("File " + file.id() + " not found"));
 
         if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
             throw new UnauthorizedException("User doesn't have permission to access this file");
@@ -215,10 +221,10 @@ public class ProjectService {
 
     public URL getFileSignedUrl(int projectId, int fileId) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
         ProjectFile projectFile = projectFileRepository.findById(fileId)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " not found"));
 
         if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
             throw new UnauthorizedException("User doesn't have permission to access this file");
@@ -233,10 +239,10 @@ public class ProjectService {
 
     public ProjectFileStatus getProjectFileStatus(int projectId, int fileId) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
         ProjectFile projectFile = projectFileRepository.findById(fileId)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " not found"));
 
         if (!projectFileService.fileBelongsToProject(projectId, projectFile)) {
             throw new UnauthorizedException("User doesn't have permission to access this file");
@@ -248,9 +254,36 @@ public class ProjectService {
 
     public ProjectModulesDto getProjectModules(int id) {
         Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " Not Found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " not found"));
 
         return ProjectMapper.projectToProjectModulesDto(project);
+    }
+
+    public FileReviewDto createProjectFileReview(int projectId, int fileId, String accountId, CreateFileReviewDto fileReviewDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectFile file = projectFileRepository.findById(fileId)
+                .orElseThrow(() -> new ResourceNotFoundException("File " + fileId + " not found"));
+
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + accountId + " not found"));
+
+        if (!projectFileService.fileBelongsToProject(projectId, file)) throw new ResourceNotFoundException("File " + fileId + " not found for project " + projectId);
+
+        FileReview fileReview = new FileReview();
+        fileReview.setStatus(fileReviewDto.status());
+        fileReview.setReview(fileReviewDto.review());
+        fileReview.setFile(file);
+        fileReview.setAccount(account);
+        fileReviewRepository.save(fileReview);
+
+        if (projectFileService.isProjectFileAccessible(file)) {
+            file.setStatus(ProjectFileStatus.valueOf(fileReviewDto.status().name()));
+            projectFileRepository.save(file);
+        }
+
+        return FileReviewMapper.fileReviewToFileReviewDto(fileReview);
     }
 
     public static boolean isPresentationDateValid(String presentationDate) {

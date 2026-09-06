@@ -64,7 +64,7 @@ public class ProjectController {
 
     @GetMapping("/{id}/files/{fileId}")
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
-    public FileDetailsDto getFileDetails(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
+    public FileDto getFileDetails(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
         return projectService.getFileDetails(id, fileId);
     }
 
@@ -84,5 +84,17 @@ public class ProjectController {
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public ProjectFileStatus getProjectFileStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
         return projectService.getProjectFileStatus(id, fileId);
+    }
+
+    @GetMapping("/{id}/files/{fileId}/reviews")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    public List<FileReviewDto> getProjectFileReviews(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
+        return projectService.getFileReviews(id, fileId);
+    }
+
+    @PostMapping("/{id}/files/{fileId}/reviews")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    public FileReviewDto addProjectFileReview(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId, @Valid @RequestBody CreateFileReviewDto fileReviewDto) {
+        return projectService.createProjectFileReview(id, fileId, jwt.getSubject(), fileReviewDto);
     }
 }
