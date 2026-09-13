@@ -1,14 +1,12 @@
 package mx.udg.cucei.proyectosmodulares.mapper;
 
-import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
-import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionDto;
-import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionsDto;
-import mx.udg.cucei.proyectosmodulares.dto.ProjectModuleDto;
+import mx.udg.cucei.proyectosmodulares.dto.*;
 import mx.udg.cucei.proyectosmodulares.model.Module;
 import mx.udg.cucei.proyectosmodulares.model.ProjectModule;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class ModuleMapper {
     public static ModuleDto moduleToModuleDto(Module module) {
@@ -17,6 +15,26 @@ public class ModuleMapper {
 
     public static ProjectModuleDto projectModuleToProjectModuleDto(ProjectModule projectModule) {
         return new ProjectModuleDto(projectModule.getId(), projectModule.getModule().getName(), projectModule.getStatus());
+    }
+
+    public static ProjectModulePreevaluationsDto projectModuleToProjectModulePreevaluationsDto(ProjectModule module) {
+        List<PreevaluationDto> preevaluations = module.getPreevaluations().stream()
+                .map(preevaluation -> new PreevaluationDto(
+                        preevaluation.getId(),
+                        preevaluation.getProgress().getLabel(),
+                        preevaluation.getStatus(),
+                        AccountMapper.accountToAccountDto(preevaluation.getEvaluator())
+                )).collect(Collectors.toList());
+        return new ProjectModulePreevaluationsDto(
+                ModuleMapper.projectModuleToProjectModuleDto(module),
+                preevaluations
+        );
+    }
+
+    public static List<ProjectModulePreevaluationsDto> projectModulesToProjectModulesPreevaluationsDto(List<ProjectModule> modules) {
+        return modules.stream().map(module ->
+                ModuleMapper.projectModuleToProjectModulePreevaluationsDto(module)
+        ).collect(Collectors.toList());
     }
 
     public static ModuleQuestionsDto moduleToModuleQuestionsDto(Module module) {

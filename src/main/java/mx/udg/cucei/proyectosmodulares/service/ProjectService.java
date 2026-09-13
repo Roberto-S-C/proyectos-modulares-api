@@ -2,12 +2,16 @@ package mx.udg.cucei.proyectosmodulares.service;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.*;
+import mx.udg.cucei.proyectosmodulares.enums.ModulePreevaluationStatus;
 import mx.udg.cucei.proyectosmodulares.enums.ProjectFileStatus;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectModuleStatus;
+import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 import mx.udg.cucei.proyectosmodulares.exception.*;
 import mx.udg.cucei.proyectosmodulares.integration.cloudFront.CloudFrontService;
 import mx.udg.cucei.proyectosmodulares.integration.fileStorage.S3Service;
 import mx.udg.cucei.proyectosmodulares.mapper.FileReviewMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.FilesMapper;
+import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.*;
 import mx.udg.cucei.proyectosmodulares.repository.*;
@@ -31,6 +35,8 @@ public class ProjectService {
     private final FileTypeService fileTypeService;
     private final ProjectFileRepository projectFileRepository;
     private final FileReviewRepository fileReviewRepository;
+    private final ProjectModulePreevaluationRepository projectModulePreevaluationRepository;
+    private final ProjectModuleRepository projectModuleRepository;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
 
@@ -251,12 +257,51 @@ public class ProjectService {
         return projectFile.getStatus();
     }
 
-
     public ProjectModulesDto getProjectModules(int id) {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + id + " not found"));
 
         return ProjectMapper.projectToProjectModulesDto(project);
+    }
+
+    public List<ProjectModulePreevaluationsDto> getProjectModulesPreevaluations(int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        List<ProjectModule> modules = project.getModules();
+
+        return ModuleMapper.projectModulesToProjectModulesPreevaluationsDto(modules);
+    }
+
+    @Transactional
+    public void addModulePreevaluation(int projectId, AddPreevaluationDto preevaluationDto, String evaluatorId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getId() == preevaluationDto.projectModuleId())
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + preevaluationDto.projectModuleId() + " not found for project " + projectId));
+
+        Account evaluator = accountRepository.findById(evaluatorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
+
+        ProjectModulePreevaluation preevaluation = projectModulePreevaluationRepository
+                .findByProjectModuleIdAndEvaluatorId(projectModule.getId(), evaluatorId)
+                .orElseGet(ProjectModulePreevaluation::new);
+        preevaluation.setStatus(preevaluationDto.status());
+        preevaluation.setProgress(preevaluationDto.progress());
+        preevaluation.setEvaluator(evaluator);
+        preevaluation.setProjectModule(projectModule);
+        projectModulePreevaluationRepository.save(preevaluation);
+
+        if (preevaluationDto.status() == ModulePreevaluationStatus.AUSENTE) {
+            project.setStatus(ProjectStatus.RECHAZADO);
+            projectRepository.save(project);
+
+            projectModule.setStatus(ProjectModuleStatus.RECHAZADO);
+            projectModuleRepository.save(projectModule);
+        }
     }
 
     public FileReviewDto createProjectFileReview(int projectId, int fileId, String accountId, CreateFileReviewDto fileReviewDto) {
