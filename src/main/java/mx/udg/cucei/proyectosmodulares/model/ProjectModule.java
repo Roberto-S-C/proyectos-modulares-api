@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import mx.udg.cucei.proyectosmodulares.enums.ProjectModuleStatus;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -15,6 +16,7 @@ public class ProjectModule {
     private int id;
     @Enumerated(EnumType.STRING)
     private ProjectModuleStatus status;
+    private BigDecimal score;
     @ManyToOne
     @JoinColumn(name = "project_id")
     private Project project;

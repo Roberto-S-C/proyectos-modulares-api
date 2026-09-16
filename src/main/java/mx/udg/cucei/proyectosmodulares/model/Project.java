@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -20,6 +21,7 @@ public class Project {
     @ManyToOne
     @JoinColumn(name = "presentation_semester_id")
     private PresentationSemester presentationSemester;
+    private BigDecimal score;
     @ManyToOne
     @JoinColumn(name = "advisor_id")
     private Account advisor;

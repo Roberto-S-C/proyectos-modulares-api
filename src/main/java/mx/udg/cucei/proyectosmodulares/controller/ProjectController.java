@@ -68,6 +68,30 @@ public class ProjectController {
         projectService.addModulePreevaluation(id, preevaluationDto, jwt.getSubject());
     }
 
+    @GetMapping("/{id}/evaluations")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectEvaluationsDto getProjectEvaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        return projectService.getProjectEvaluations(id);
+    }
+
+    @PostMapping("/{id}/evaluations")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    public void addProjectEvaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody List<CreateModuleEvaluationDto> evaluations) {
+        projectService.addProjectEvaluation(id, evaluations, jwt.getSubject());
+    }
+
+    @GetMapping("/{id}/modules/questions")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    public List<ProjectModuleQuestionsDto> getProjectModuleQuestions(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        return projectService.getProjectModuleQuestions(id);
+    }
+
+    @GetMapping("/{id}/modules/{projectModuleId}/evaluations")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    public ProjectModuleEvaluationsDto getProjectModuleEvaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int projectModuleId) {
+        return projectService.getProjectModuleEvaluations(id, projectModuleId);
+    }
+
     @GetMapping("/{id}/files")
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public ProjectFilesDto getProjectFiles(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {

@@ -76,6 +76,16 @@ public class ProjectMapper {
 
     }
 
+    public static ProjectEvaluationsDto projectToProjectEvaluationsDto(Project project, List<ProjectModuleScoreDto> moduleScores, List<String> evaluatorIds) {
+        return new ProjectEvaluationsDto(
+                project.getName(),
+                getCoverImageUrl(project),
+                project.getScore(),
+                moduleScores,
+                evaluatorIds
+        );
+    }
+
     public static Project createProjectDtoToProject(CreateProjectDto projectDto, Account advisor, PresentationSemester presentationSemester) {
         Project project = new Project();
         project.setName(projectDto.name());

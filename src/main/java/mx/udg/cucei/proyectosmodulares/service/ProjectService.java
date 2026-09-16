@@ -18,14 +18,26 @@ import mx.udg.cucei.proyectosmodulares.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URL;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
+    // Project score = average module score + a small bonus per module (rewards breadth) + a small
+    // bonus per distinct evaluator (rewards being reviewed by more people).
+    private static final BigDecimal MODULE_COUNT_BONUS = new BigDecimal("0.10");
+    private static final BigDecimal EVALUATOR_COUNT_BONUS = new BigDecimal("0.02");
+
     private final ProjectRepository projectRepository;
     private final AccountRepository accountRepository;
     private final ProjectMemberRepository projectMemberRepository;
@@ -37,6 +49,7 @@ public class ProjectService {
     private final FileReviewRepository fileReviewRepository;
     private final ProjectModulePreevaluationRepository projectModulePreevaluationRepository;
     private final ProjectModuleRepository projectModuleRepository;
+    private final ProjectModuleEvaluationRepository projectModuleEvaluationRepository;
     private final PresentationSemesterService presentationSemesterService;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
@@ -307,6 +320,139 @@ public class ProjectService {
             projectModule.setStatus(ProjectModuleStatus.RECHAZADO);
             projectModuleRepository.save(projectModule);
         }
+    }
+
+    public ProjectEvaluationsDto getProjectEvaluations(int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        List<ProjectModuleScoreDto> moduleScores = ModuleMapper.projectModulesToProjectModuleScoresDto(projectId, project.getModules());
+
+        List<String> evaluatorIds = project.getEvaluators().stream()
+                .map(evaluator -> evaluator.getEvaluator().getId())
+                .collect(Collectors.toList());
+
+        return ProjectMapper.projectToProjectEvaluationsDto(project, moduleScores, evaluatorIds);
+    }
+
+    public List<ProjectModuleQuestionsDto> getProjectModuleQuestions(int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        return ModuleMapper.projectModulesToProjectModuleQuestionsDto(project.getModules());
+    }
+
+    public ProjectModuleEvaluationsDto getProjectModuleEvaluations(int projectId, int projectModuleId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getId() == projectModuleId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + projectId));
+
+        List<ProjectModuleEvaluation> evaluations = projectModuleEvaluationRepository.findByProjectModuleId(projectModuleId);
+
+        return ModuleMapper.projectModuleToProjectModuleEvaluationsDto(projectId, projectModule, evaluations);
+    }
+
+    @Transactional
+    public void addProjectEvaluation(int projectId, List<CreateModuleEvaluationDto> evaluations, String evaluatorId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        if (project.getStatus() != ProjectStatus.APROVADO) {
+            throw new ResourceNotAvailableException("Project " + projectId + " must be APROVADO to be evaluated");
+        }
+
+//        LocalDate presentationDate = project.getPresentationSemester().getDate();
+//        if (presentationDate == null || !presentationDate.equals(LocalDate.now())) {
+//            throw new ResourceNotAvailableException("Project " + projectId + " can only be evaluated on its presentation date");
+//        }
+
+        Account evaluator = accountRepository.findById(evaluatorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
+
+        if (projectModuleEvaluationRepository.existsByEvaluatorIdAndProjectModule_Project_Id(evaluatorId, projectId)) {
+            throw new ResourceNotAvailableException("Account " + evaluatorId + " has already evaluated project " + projectId);
+        }
+
+        List<ProjectModule> projectModules = project.getModules();
+
+        // Every (projectModuleId, moduleQuestionId) pair the project actually requires.
+        Map<Integer, List<Integer>> requiredQuestionIdsByModule = projectModules.stream()
+                .collect(Collectors.toMap(
+                        ProjectModule::getId,
+                        projectModule -> projectModule.getModule().getQuestions().stream()
+                                .map(ModuleQuestion::getId)
+                                .collect(Collectors.toList())
+                ));
+
+        // What was actually submitted, grouped the same way.
+        Map<Integer, Map<Integer, Integer>> submittedScoresByModule = new HashMap<>();
+        for (CreateModuleEvaluationDto evaluation : evaluations) {
+            submittedScoresByModule
+                    .computeIfAbsent(evaluation.projectModuleId(), key -> new HashMap<>())
+                    .put(evaluation.moduleQuestionId(), evaluation.score());
+        }
+
+        if (!requiredQuestionIdsByModule.keySet().equals(submittedScoresByModule.keySet())) {
+            throw new BadRequestException("All modules of project " + projectId + " must be evaluated");
+        }
+        for (Map.Entry<Integer, List<Integer>> requiredEntry : requiredQuestionIdsByModule.entrySet()) {
+            Set<Integer> submittedQuestionIds = submittedScoresByModule.get(requiredEntry.getKey()).keySet();
+            if (!submittedQuestionIds.equals(Set.copyOf(requiredEntry.getValue()))) {
+                throw new BadRequestException("All questions of module " + requiredEntry.getKey() + " must be evaluated");
+            }
+        }
+
+        Map<Integer, ProjectModule> projectModuleById = projectModules.stream()
+                .collect(Collectors.toMap(ProjectModule::getId, projectModule -> projectModule));
+
+        for (CreateModuleEvaluationDto evaluationDto : evaluations) {
+            ProjectModule projectModule = projectModuleById.get(evaluationDto.projectModuleId());
+            ModuleQuestion moduleQuestion = projectModule.getModule().getQuestions().stream()
+                    .filter(question -> question.getId() == evaluationDto.moduleQuestionId())
+                    .findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException("Question " + evaluationDto.moduleQuestionId() + " not found"));
+
+            ProjectModuleEvaluation projectModuleEvaluation = projectModuleEvaluationRepository
+                    .findByEvaluatorIdAndProjectModuleIdAndModuleQuestionId(evaluatorId, projectModule.getId(), moduleQuestion.getId())
+                    .orElseGet(ProjectModuleEvaluation::new);
+            projectModuleEvaluation.setEvaluator(evaluator);
+            projectModuleEvaluation.setProjectModule(projectModule);
+            projectModuleEvaluation.setModuleQuestion(moduleQuestion);
+            projectModuleEvaluation.setScore(evaluationDto.score());
+            projectModuleEvaluationRepository.save(projectModuleEvaluation);
+        }
+
+        Set<String> distinctEvaluatorIds = new HashSet<>();
+        for (ProjectModule projectModule : projectModules) {
+            List<ProjectModuleEvaluation> moduleEvaluations = projectModuleEvaluationRepository.findByProjectModuleId(projectModule.getId());
+
+            double averageScore = moduleEvaluations.stream()
+                    .mapToInt(ProjectModuleEvaluation::getScore)
+                    .average()
+                    .orElse(0);
+            projectModule.setScore(BigDecimal.valueOf(averageScore).setScale(2, RoundingMode.HALF_UP));
+            projectModuleRepository.save(projectModule);
+
+            moduleEvaluations.forEach(moduleEvaluation -> distinctEvaluatorIds.add(moduleEvaluation.getEvaluator().getId()));
+        }
+
+        BigDecimal averageModuleScore = projectModules.stream()
+                .map(ProjectModule::getScore)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(projectModules.size()), 10, RoundingMode.HALF_UP);
+
+        BigDecimal moduleCountBonus = MODULE_COUNT_BONUS.multiply(BigDecimal.valueOf(projectModules.size()));
+        BigDecimal evaluatorCountBonus = EVALUATOR_COUNT_BONUS.multiply(BigDecimal.valueOf(distinctEvaluatorIds.size()));
+
+        BigDecimal projectScore = averageModuleScore.add(moduleCountBonus).add(evaluatorCountBonus)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        project.setScore(projectScore);
+        projectRepository.save(project);
     }
 
     public FileReviewDto createProjectFileReview(int projectId, int fileId, String accountId, CreateFileReviewDto fileReviewDto) {
