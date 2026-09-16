@@ -37,6 +37,7 @@ public class ProjectService {
     private final FileReviewRepository fileReviewRepository;
     private final ProjectModulePreevaluationRepository projectModulePreevaluationRepository;
     private final ProjectModuleRepository projectModuleRepository;
+    private final PresentationSemesterService presentationSemesterService;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
 
@@ -79,23 +80,25 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Account " + userId + " is already a member of a project");
         }
 
-        if (!isPresentationDateValid(projectDto.presentationDate())) {
-            throw new BadRequestException("Presentation Date is invalid");
+        if (!isPresentationSemesterValid(projectDto.presentationSemester())) {
+            throw new BadRequestException("Presentation Semester is invalid");
         }
 
         Account advisor = accountRepository.findById(projectDto.advisorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " not found"));
 
         if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + advisor.getId() + " can't be chosen as an Advisor");
-        if (!accountService.isAdvisorAvailable(advisor, projectDto.presentationDate())) {
-            throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available for " + projectDto.presentationDate());
+        if (!accountService.isAdvisorAvailable(advisor, projectDto.presentationSemester())) {
+            throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available for " + projectDto.presentationSemester());
         }
 
         if (!moduleService.areModulesValid(projectDto.modules().stream().toList())) {
             throw new ResourceNotFoundException("Invalid Project Modules Provided");
         }
 
-        Project newProject = ProjectMapper.createProjectDtoToProject(projectDto, advisor);
+        PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.presentationSemester());
+
+        Project newProject = ProjectMapper.createProjectDtoToProject(projectDto, advisor, presentationSemester);
         List<ProjectFile> projectFiles = projectFileService.createDefaultProjectFiles(newProject);
         newProject.setFiles(projectFiles);
         projectRepository.save(newProject);
@@ -123,15 +126,17 @@ public class ProjectService {
             project.setStatus(projectDto.getStatus());
         }
 
-        if (projectDto.getPresentationDate() != null) {
-            if (!project.getStatus().equals("REVISION")) throw new ResourceNotAvailableException("Presentation Date can't be modified for this project");
-            if (!isPresentationDateValid(projectDto.getPresentationDate())) throw new BadRequestException("Invalid Presentation date");
+        if (projectDto.getPresentationSemester() != null) {
+            if (!project.getStatus().equals("REVISION")) throw new ResourceNotAvailableException("Presentation Semester can't be modified for this project");
+            if (!isPresentationSemesterValid(projectDto.getPresentationSemester())) throw new BadRequestException("Invalid Presentation Semester");
 
             if (projectDto.getAdvisorId() == null) throw new BadRequestException("Missing Advisor in the body of the request");
             Account advisor = accountRepository.findById(projectDto.getAdvisorId()).orElseThrow(() -> new ResourceNotFoundException("Account " + projectDto.getAdvisorId() + " doesn't exist"));
             if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + projectDto.getAdvisorId() + " can't be an Advisor");
-            if (!accountService.isAdvisorAvailable(advisor, projectDto.getPresentationDate())) throw new ResourceNotAvailableException("Account " + projectDto.getAdvisorId() + " is not available");
-            project.setPresentationDate(projectDto.getPresentationDate());
+            if (!accountService.isAdvisorAvailable(advisor, projectDto.getPresentationSemester())) throw new ResourceNotAvailableException("Account " + projectDto.getAdvisorId() + " is not available");
+
+            PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.getPresentationSemester());
+            project.setPresentationSemester(presentationSemester);
             project.setAdvisor(advisor);
         }
 
@@ -331,24 +336,24 @@ public class ProjectService {
         return FileReviewMapper.fileReviewToFileReviewDto(fileReview);
     }
 
-    public static boolean isPresentationDateValid(String presentationDate) {
+    public static boolean isPresentationSemesterValid(String presentationSemester) {
         LocalDate now = LocalDate.now();
         int currentYear = now.getYear();
         int nextYear = currentYear + 1;
         int month = now.getMonthValue();
 
         if (month >= 1 && month <=4) {
-            if (presentationDate.equals(currentYear + "A") || presentationDate.equals(currentYear + "B")) {
+            if (presentationSemester.equals(currentYear + "A") || presentationSemester.equals(currentYear + "B")) {
                 return true;
             }
         }
         else if (month >= 5 && month <= 10) {
-            if (presentationDate.equals(currentYear + "B") || presentationDate.equals(nextYear + "A")) {
+            if (presentationSemester.equals(currentYear + "B") || presentationSemester.equals(nextYear + "A")) {
                 return true;
             }
         }
         else if (month >= 11 && month <= 12) {
-            if (presentationDate.equals(nextYear  + "A") || presentationDate.equals(nextYear  + "B")) {
+            if (presentationSemester.equals(nextYear  + "A") || presentationSemester.equals(nextYear  + "B")) {
                 return true;
             }
         }

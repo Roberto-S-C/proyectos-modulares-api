@@ -5,8 +5,8 @@
 --   * Advisor availability (AccountSpecification#availableAdvisors): an advisor's role must be
 --     "EVALUADOR" (note: role values are stored WITHOUT the "ROLE_" prefix, e.g. "EVALUADOR",
 --     "ALUMNO", "ADMIN", "USUARIO" - see AccountMapper#accountToAccountDetailsDto) and the same
---     advisor cannot be assigned to two projects sharing the same presentation_date.
---   * Presentation date validity (ProjectService#isPresentationDateValid): as of the current
+--     advisor cannot be assigned to two projects sharing the same presentation_semester.
+--   * Presentation semester validity (ProjectService#isPresentationSemesterValid): as of the current
 --     semester window (month 5-10), only "<currentYear>B" or "<nextYear>A" are valid. This seed
 --     uses "2026B" and "2027A" to stay valid for the current run.
 --   * A student (role "ALUMNO") can belong to at most one project (project_members.member_id is
@@ -30,7 +30,7 @@ INSERT INTO accounts (id, name, lastname, email, profile_picture, role) VALUES
     ('d51971b6-44ce-4c04-947f-7970b9bd9ecb', 'Patricia', 'Leon',     'patricia.leon@academicos.udg.mx',  'https://i.pinimg.com/564x/bd/cc/de/bdccde33dea7c9e549b325635d2c432e.jpg', 'EVALUADOR'),
     ('255a81cc-581c-472f-8c42-337265ea04e1', 'Diana',    'Ruiz',     'diana.ruiz@academicos.udg.mx',     'https://i.pinimg.com/564x/bd/cc/de/bdccde33dea7c9e549b325635d2c432e.jpg', 'EVALUADOR');
 -- Note: Diana Ruiz is intentionally left without an assigned project below, so she remains
--- returned by AccountSpecification#availableAdvisors for every presentation date.
+-- returned by AccountSpecification#availableAdvisors for every presentation semester.
 
 -- Students (ROLE_ALUMNO)
 INSERT INTO accounts (id, name, lastname, email, profile_picture, role) VALUES
@@ -56,7 +56,17 @@ INSERT INTO accounts (id, name, lastname, email, profile_picture, role) VALUES
 -- ProjectMapper#createProjectDtoToProject (createProject() always starts a project in REVISION;
 -- ACEPTADO/RECHAZADO are only reachable later via updateProject() by an ADMIN).
 
-INSERT INTO projects (name, description, status, presentation_date, advisor_id) VALUES
+-- presentation_semesters: projects reference these by id (ProjectService#createProject
+-- find-or-creates one per semester code; seeded here directly since the values are known upfront).
+-- The `date` (the actual calendar presentation day) is admin-assigned later via
+-- PresentationSemesterController and is left NULL for both semesters below.
+INSERT INTO presentation_semesters (semester)
+SELECT * FROM (VALUES ('2026B'), ('2027A')) AS v(semester)
+WHERE NOT EXISTS (SELECT 1 FROM presentation_semesters);
+
+INSERT INTO projects (name, description, status, presentation_semester_id, advisor_id)
+SELECT v.name, v.description, v.status, ps.id, v.advisor_id
+FROM (VALUES
     ('Sistema de Gestion de Biblioteca',
      'Plataforma web para administrar prestamos, devoluciones y catalogo de una biblioteca universitaria.',
      'REVISION', '2026B', 'b1d42432-d500-48ca-8b6c-8508824209e6'),
@@ -65,7 +75,9 @@ INSERT INTO projects (name, description, status, presentation_date, advisor_id) 
      'REVISION', '2027A', '7672a6f7-c41f-4a8d-b7df-806ac8f7fa4a'),
     ('Aplicacion de Telemedicina Rural',
      'Aplicacion movil para conectar pacientes de comunidades rurales con personal medico via videoconsulta.',
-     'REVISION', '2026B', 'd51971b6-44ce-4c04-947f-7970b9bd9ecb');
+     'REVISION', '2026B', 'd51971b6-44ce-4c04-947f-7970b9bd9ecb')
+) AS v(name, description, status, semester, advisor_id)
+JOIN presentation_semesters ps ON ps.semester = v.semester;
 
 -- ---------------------------------------------------------------------------
 -- Project members

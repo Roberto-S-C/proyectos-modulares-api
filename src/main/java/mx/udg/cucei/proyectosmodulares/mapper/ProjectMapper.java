@@ -3,6 +3,7 @@ package mx.udg.cucei.proyectosmodulares.mapper;
 import mx.udg.cucei.proyectosmodulares.dto.*;
 import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 import mx.udg.cucei.proyectosmodulares.model.Account;
+import mx.udg.cucei.proyectosmodulares.model.PresentationSemester;
 import mx.udg.cucei.proyectosmodulares.model.Project;
 import mx.udg.cucei.proyectosmodulares.model.ProjectEvaluator;
 import mx.udg.cucei.proyectosmodulares.model.ProjectFile;
@@ -26,7 +27,8 @@ public class ProjectMapper {
                 project.getName(),
                 project.getStatus(),
                 project.getDescription(),
-                project.getPresentationDate(),
+                project.getPresentationSemester().getDate(),
+                project.getPresentationSemester().getSemester(),
                 getCoverImageUrl(project)
         );
     }
@@ -74,12 +76,12 @@ public class ProjectMapper {
 
     }
 
-    public static Project createProjectDtoToProject(CreateProjectDto projectDto, Account advisor) {
+    public static Project createProjectDtoToProject(CreateProjectDto projectDto, Account advisor, PresentationSemester presentationSemester) {
         Project project = new Project();
         project.setName(projectDto.name());
         project.setDescription(projectDto.description());
         project.setStatus(ProjectStatus.REVISION);
-        project.setPresentationDate(projectDto.presentationDate());
+        project.setPresentationSemester(presentationSemester);
         project.setAdvisor(advisor);
         return project;
     }

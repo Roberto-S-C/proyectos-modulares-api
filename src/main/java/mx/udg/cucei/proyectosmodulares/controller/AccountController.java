@@ -42,7 +42,7 @@ public class AccountController {
 
     @GetMapping("available-advisors")
     @PreAuthorize("hasAnyRole('ALUMNO')")
-    public  List<AccountDto> getAvailableAdvisors(@RequestParam String presentationDate) {
-        return accountService.availableAdvisors(presentationDate);
+    public  List<AccountDto> getAvailableAdvisors(@RequestParam String presentationSemester) {
+        return accountService.availableAdvisors(presentationSemester);
     }
 }

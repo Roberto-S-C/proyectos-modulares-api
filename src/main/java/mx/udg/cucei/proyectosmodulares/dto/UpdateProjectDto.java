@@ -14,7 +14,7 @@ public class UpdateProjectDto {
     private String description;
     private ProjectStatus status;
     @Size(max = 5)
-    private String presentationDate;
+    private String presentationSemester;
     @Size(max = 36)
     private String advisorId;
 }

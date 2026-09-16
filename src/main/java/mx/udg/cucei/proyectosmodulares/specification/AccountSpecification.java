@@ -35,7 +35,7 @@ public class AccountSpecification {
             Subquery<String> subquery = query.subquery(String.class);
             var projectRoot = subquery.from(Project.class);
             subquery.select(projectRoot.get("advisor").get("id"))
-                    .where(builder.equal(projectRoot.get("presentationDate"), semester));
+                    .where(builder.equal(projectRoot.get("presentationSemester").get("semester"), semester));
 
             return builder.and(
                 builder.like(root.get("role"), "EVALUADOR"),
