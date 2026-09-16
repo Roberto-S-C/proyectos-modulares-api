@@ -117,7 +117,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/files/{fileId}/status")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public ProjectFileStatus getProjectFileStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int fileId) {
         return projectService.getProjectFileStatus(id, fileId);
     }

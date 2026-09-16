@@ -2,6 +2,7 @@ package mx.udg.cucei.proyectosmodulares.service;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
+import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
 import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
 import mx.udg.cucei.proyectosmodulares.model.Module;
 import mx.udg.cucei.proyectosmodulares.repository.ModuleRepository;
@@ -13,6 +14,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ModuleService {
+    public static final String ASPECTOS_GENERALES_MODULE_NAME = "Aspectos Generales";
+
     private final ModuleRepository moduleRepository;
 
     public List<ModuleDto> getModules() {
@@ -27,5 +30,14 @@ public class ModuleService {
 
         if (modules.size() == validModules.size()) return true;
         return false;
+    }
+
+    /**
+     * Every project must include this module. It's seeded via migration since there's no
+     * admin CRUD for modules yet - if this throws, the module hasn't been seeded in this environment.
+     */
+    public Module getAspectosGeneralesModule() {
+        return moduleRepository.findByName(ASPECTOS_GENERALES_MODULE_NAME)
+                .orElseThrow(() -> new ResourceNotFoundException("The '" + ASPECTOS_GENERALES_MODULE_NAME + "' module is not configured"));
     }
 }

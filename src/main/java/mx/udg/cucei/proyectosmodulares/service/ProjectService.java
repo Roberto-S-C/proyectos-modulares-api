@@ -14,6 +14,7 @@ import mx.udg.cucei.proyectosmodulares.mapper.FilesMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.*;
+import mx.udg.cucei.proyectosmodulares.model.Module;
 import mx.udg.cucei.proyectosmodulares.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,7 @@ public class ProjectService {
     private final ProjectFileService projectFileService;
     private final AccountService accountService;
     private final ModuleService moduleService;
+    private final ModuleRepository moduleRepository;
     private final FileTypeService fileTypeService;
     private final ProjectFileRepository projectFileRepository;
     private final FileReviewRepository fileReviewRepository;
@@ -105,7 +107,16 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available for " + projectDto.presentationSemester());
         }
 
-        if (!moduleService.areModulesValid(projectDto.modules().stream().toList())) {
+        Module aspectosGenerales = moduleService.getAspectosGeneralesModule();
+
+        Set<Integer> moduleIds = new HashSet<>(projectDto.modules());
+        boolean hasAdditionalModule = moduleIds.stream().anyMatch(moduleId -> moduleId != aspectosGenerales.getId());
+        if (!hasAdditionalModule) {
+            throw new BadRequestException("Projects must include at least one module in addition to " + ModuleService.ASPECTOS_GENERALES_MODULE_NAME);
+        }
+        moduleIds.add(aspectosGenerales.getId());
+
+        if (!moduleService.areModulesValid(moduleIds.stream().toList())) {
             throw new ResourceNotFoundException("Invalid Project Modules Provided");
         }
 
@@ -120,6 +131,18 @@ public class ProjectService {
         membership.setMember(student);
         membership.setProject(newProject);
         projectMemberRepository.save(membership);
+
+        Map<Integer, Module> modulesById = new HashMap<>();
+        moduleRepository.findAllById(moduleIds).forEach(module -> modulesById.put(module.getId(), module));
+
+        List<ProjectModule> projectModules = moduleIds.stream().map(moduleId -> {
+            ProjectModule projectModule = new ProjectModule();
+            projectModule.setProject(newProject);
+            projectModule.setModule(modulesById.get(moduleId));
+            projectModule.setStatus(ProjectModuleStatus.REVISION);
+            return projectModule;
+        }).collect(Collectors.toList());
+        projectModuleRepository.saveAll(projectModules);
 
         return ProjectMapper.projectToProjectDto(
                 projectRepository.findById(newProject.getId()).orElseThrow(() -> new ResourceNotFoundException("Unable to create project"))
