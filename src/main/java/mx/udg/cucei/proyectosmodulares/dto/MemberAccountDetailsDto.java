@@ -7,7 +7,7 @@ public record MemberAccountDetailsDto(
         String name,
         String lastname,
         String email,
-        String profile_picture,
+        String profilePicture,
         String role,
         Optional<ProjectDto> project
 ) implements AccountDetailsDto{}

@@ -5,7 +5,7 @@ public record UserAccountDetailsDto(
     String name,
     String lastname,
     String email,
-    String profile_picture,
+    String profilePicture,
     String role
 ) implements AccountDetailsDto{}
 
