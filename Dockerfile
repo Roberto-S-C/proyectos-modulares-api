@@ -1,8 +1,8 @@
-FROM eclipse-temurin:21
+FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-VOLUME /app
+COPY target/proyectosModulares.jar proyectosModulares.jar
 
 EXPOSE 8080
 
