@@ -43,6 +43,7 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final AccountRepository accountRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectEvaluatorRepository projectEvaluatorRepository;
     private final ProjectFileService projectFileService;
     private final AccountService accountService;
     private final ModuleService moduleService;
@@ -215,8 +216,39 @@ public class ProjectService {
         return ProjectMapper.projectToProjectMembersDto(project);
     }
 
-    public void addProjectEvaluator(int projectId, String memberId) {
+    @Transactional
+    public List<AccountDto> addProjectEvaluators(int projectId, AddProjectEvaluatorsDto evaluatorsDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
+        List<String> evaluatorIds = evaluatorsDto.evaluatorIds();
+        if (new HashSet<>(evaluatorIds).size() != evaluatorIds.size()) {
+            throw new BadRequestException("Evaluators can't be repeated in the request");
+        }
+
+        List<ProjectEvaluator> newEvaluators = new ArrayList<>();
+        for (String evaluatorId : evaluatorIds) {
+            Account evaluator = accountRepository.findById(evaluatorId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
+
+            if (!evaluator.getRole().equals("EVALUADOR")) {
+                throw new AccountNotEligibleException("Only Account with role EVALUADOR can be added as project evaluators");
+            }
+
+            if (projectEvaluatorRepository.existsByEvaluatorIdAndProjectId(evaluatorId, projectId)) {
+                throw new ResourceNotAvailableException("Account " + evaluatorId + " is already an evaluator of project " + projectId);
+            }
+
+            ProjectEvaluator newEvaluator = new ProjectEvaluator();
+            newEvaluator.setEvaluator(evaluator);
+            newEvaluator.setProject(project);
+            newEvaluators.add(newEvaluator);
+        }
+
+        projectEvaluatorRepository.saveAll(newEvaluators);
+        project.getEvaluators().addAll(newEvaluators);
+
+        return AccountMapper.projectEvaluatorsToAccountDto(project.getEvaluators());
     }
 
     public FileDto getFileDetails(int projectId, int fileId) {

@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 
 @Entity
-@Table(name = "project_evaluators")
+@Table(name = "project_evaluators", uniqueConstraints = @UniqueConstraint(columnNames = {"evaluator_id", "project_id"}))
 @Data
 public class ProjectEvaluator {
     @Id
