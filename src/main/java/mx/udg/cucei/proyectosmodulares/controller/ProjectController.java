@@ -45,6 +45,12 @@ public class ProjectController {
         return projectService.getProjectMembers(id);
     }
 
+    @GetMapping("/{id}/evaluators")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<AccountDto> getProjectEvaluators(@PathVariable int id) {
+        return projectService.getProjectEvaluators(id);
+    }
+
     @PostMapping("/{id}/members")
     @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public ProjectMembersDto addProjectMember(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody AddProjectMemberDto member) {
