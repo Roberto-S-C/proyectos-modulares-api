@@ -26,6 +26,13 @@ public class PresentationSemesterService {
         return PresentationSemesterMapper.presentationSemestersToDto(presentationSemesters);
     }
 
+    public PresentationSemesterDto getPresentationSemester(int id) {
+        PresentationSemester presentationSemester = presentationSemesterRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Presentation Semester " + id + " not found"));
+
+        return PresentationSemesterMapper.presentationSemesterToDto(presentationSemester);
+    }
+
     public PresentationSemesterDto updatePresentationSemesterDate(int id, UpdatePresentationSemesterDto updateDto) {
         PresentationSemester presentationSemester = presentationSemesterRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Presentation Semester " + id + " not found"));

@@ -21,6 +21,11 @@ public class PresentationSemesterController {
         return presentationSemesterService.getAllPresentationSemesters();
     }
 
+    @GetMapping("/{id}")
+    public PresentationSemesterDto getPresentationSemester(@PathVariable int id) {
+        return presentationSemesterService.getPresentationSemester(id);
+    }
+
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public PresentationSemesterDto updatePresentationSemester(@PathVariable int id, @Valid @RequestBody UpdatePresentationSemesterDto updateDto) {

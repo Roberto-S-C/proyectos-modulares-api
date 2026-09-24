@@ -2,6 +2,7 @@ package mx.udg.cucei.proyectosmodulares.service;
 
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
+import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionsDto;
 import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
 import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
 import mx.udg.cucei.proyectosmodulares.model.Module;
@@ -22,6 +23,13 @@ public class ModuleService {
         List<ModuleDto> modules = new ArrayList<>();
         moduleRepository.findAll().forEach(module -> modules.add(ModuleMapper.moduleToModuleDto(module)));
         return modules;
+    }
+
+    public ModuleQuestionsDto getModuleQuestions(int id) {
+        Module module = moduleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + id + " not found"));
+
+        return ModuleMapper.moduleToModuleQuestionsDto(module);
     }
 
     public boolean areModulesValid(List<Integer> modules) {
