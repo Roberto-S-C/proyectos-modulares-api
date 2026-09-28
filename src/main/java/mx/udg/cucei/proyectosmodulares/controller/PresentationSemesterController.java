@@ -2,6 +2,7 @@ package mx.udg.cucei.proyectosmodulares.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import mx.udg.cucei.proyectosmodulares.dto.CreatePresentationSemesterDto;
 import mx.udg.cucei.proyectosmodulares.dto.PresentationSemesterDto;
 import mx.udg.cucei.proyectosmodulares.dto.UpdatePresentationSemesterDto;
 import mx.udg.cucei.proyectosmodulares.service.PresentationSemesterService;
@@ -24,6 +25,12 @@ public class PresentationSemesterController {
     @GetMapping("/{id}")
     public PresentationSemesterDto getPresentationSemester(@PathVariable int id) {
         return presentationSemesterService.getPresentationSemester(id);
+    }
+
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public PresentationSemesterDto createPresentationSemester(@Valid @RequestBody CreatePresentationSemesterDto createDto) {
+        return presentationSemesterService.createPresentationSemester(createDto);
     }
 
     @PatchMapping("/{id}")
