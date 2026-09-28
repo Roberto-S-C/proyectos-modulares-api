@@ -9,4 +9,6 @@ import java.util.Optional;
 @Repository
 public interface FileTypeRepository extends CrudRepository<FileType, Integer> {
     Optional<FileType> findByName(String name);
+    boolean existsByNameIgnoreCase(String name);
+    boolean existsByNameIgnoreCaseAndIdNot(String name, int id);
 }

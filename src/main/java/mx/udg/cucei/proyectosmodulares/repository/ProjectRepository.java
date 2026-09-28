@@ -1,5 +1,6 @@
 package mx.udg.cucei.proyectosmodulares.repository;
 
+import mx.udg.cucei.proyectosmodulares.enums.ProjectStatus;
 import mx.udg.cucei.proyectosmodulares.model.Project;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -10,6 +11,9 @@ import java.util.List;
 
 @Repository
 public interface ProjectRepository extends CrudRepository<Project, Integer> {
+    @Query("SELECT p FROM Project p WHERE p.status IS NULL OR p.status <> :status")
+    List<Project> findByStatusNotOrNull(@Param("status") ProjectStatus status);
+
     @Query("""
             SELECT p.status AS status, COUNT(p) AS total
             FROM Project p
