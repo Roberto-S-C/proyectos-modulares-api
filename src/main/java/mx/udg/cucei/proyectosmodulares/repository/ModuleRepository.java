@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface ModuleRepository extends CrudRepository<Module, Integer> {
     Optional<Module> findByName(String name);
+    boolean existsByNameIgnoreCase(String name);
 }
