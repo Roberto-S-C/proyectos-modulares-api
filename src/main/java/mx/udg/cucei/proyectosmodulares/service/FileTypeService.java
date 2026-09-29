@@ -14,11 +14,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class FileTypeService {
     public static final String COVER_FILE_TYPE_NAME = "Portada";
+    public static final String IMAGE_FILE_FORMAT = "image/jpeg";
+
+    // jpg and jpeg files are both reported as image/jpeg by pickers/browsers - there's no
+    // separate "image/jpg" mime type - so this covers jpg, jpeg and png as requested.
+    private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png");
 
     private final FileTypeRepository fileTypeRepository;
     private final ProjectFileService projectFileService;
@@ -66,7 +72,13 @@ public class FileTypeService {
     }
 
     public boolean isValidMimeType (FileType fileType, UploadFileDto userFile){
-        if (fileType.getFormat().equals(userFile.mimeType())) return true;
-        return false;
+        if (IMAGE_FILE_FORMAT.equals(fileType.getFormat())) {
+            return IMAGE_MIME_TYPES.contains(userFile.mimeType());
+        }
+        return fileType.getFormat().equals(userFile.mimeType());
+    }
+
+    public boolean isImageMimeType(String mimeType) {
+        return IMAGE_MIME_TYPES.contains(mimeType);
     }
 }

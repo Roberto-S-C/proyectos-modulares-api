@@ -293,7 +293,7 @@ public class ProjectService {
         // at a reused path once a file is replaced.
         String uniqueSuffix = UUID.randomUUID().toString();
         String fileKey;
-        if (file.mimeType().equals("image/jpeg")) {
+        if (fileTypeService.isImageMimeType(file.mimeType())) {
             // Files stored on /images are Publicly Accessible
             fileKey = "projects/" + project.getId() + "/images/" + projectFile.getId() + "-" + uniqueSuffix;
         }
