@@ -104,10 +104,6 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Account " + userId + " is already a member of a project");
         }
 
-        if (!isPresentationSemesterValid(projectDto.presentationSemester())) {
-            throw new BadRequestException("Presentation Semester is invalid");
-        }
-
         Account advisor = accountRepository.findById(projectDto.advisorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " not found"));
 
@@ -118,18 +114,15 @@ public class ProjectService {
 
         Module aspectosGenerales = moduleService.getAspectosGeneralesModule();
 
-        Set<Integer> moduleIds = new HashSet<>(projectDto.modules());
-        boolean hasAdditionalModule = moduleIds.stream().anyMatch(moduleId -> moduleId != aspectosGenerales.getId());
-        if (!hasAdditionalModule) {
-            throw new BadRequestException("Projects must include at least one module in addition to " + ModuleService.ASPECTOS_GENERALES_MODULE_NAME);
-        }
-        moduleIds.add(aspectosGenerales.getId());
+        // Aspectos Generales is never offered as a choice on the frontend, it's always included.
+        Set<Integer> selectedModuleIds = new HashSet<>(projectDto.modules());
+        selectedModuleIds.add(aspectosGenerales.getId());
 
-        if (!moduleService.areModulesValid(moduleIds.stream().toList())) {
+        if (!moduleService.areModulesValid(selectedModuleIds.stream().toList())) {
             throw new ResourceNotFoundException("Invalid Project Modules Provided");
         }
 
-        PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.presentationSemester());
+        PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(PresentationSemesterService.getProjectRegistrationSemester());
 
         Project newProject = ProjectMapper.createProjectDtoToProject(projectDto, advisor, presentationSemester);
         List<ProjectFile> projectFiles = projectFileService.createDefaultProjectFiles(newProject);
@@ -141,14 +134,16 @@ public class ProjectService {
         membership.setProject(newProject);
         projectMemberRepository.save(membership);
 
-        Map<Integer, Module> modulesById = new HashMap<>();
-        moduleRepository.findAllById(moduleIds).forEach(module -> modulesById.put(module.getId(), module));
+        // Every module exists on every project - the ones the student didn't pick for this
+        // semester are still attached, just as NA, so a future semester can pick them up.
+        List<Module> allModules = new ArrayList<>();
+        moduleRepository.findAll().forEach(allModules::add);
 
-        List<ProjectModule> projectModules = moduleIds.stream().map(moduleId -> {
+        List<ProjectModule> projectModules = allModules.stream().map(module -> {
             ProjectModule projectModule = new ProjectModule();
             projectModule.setProject(newProject);
-            projectModule.setModule(modulesById.get(moduleId));
-            projectModule.setStatus(ProjectModuleStatus.REVISION);
+            projectModule.setModule(module);
+            projectModule.setStatus(selectedModuleIds.contains(module.getId()) ? ProjectModuleStatus.REVISION : ProjectModuleStatus.NA);
             return projectModule;
         }).collect(Collectors.toList());
         projectModuleRepository.saveAll(projectModules);

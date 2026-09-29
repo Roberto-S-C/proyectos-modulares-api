@@ -6,7 +6,10 @@ import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 public enum ProjectModuleStatus {
     APROVADO,
     RECHAZADO,
-    REVISION;
+    REVISION,
+    // Not selected by the student for the current presentation semester - it's still part of
+    // the project and will be picked up (moved to REVISION) in a future semester.
+    NA;
 
     @JsonCreator
     public static ProjectModuleStatus fromString(String value) {

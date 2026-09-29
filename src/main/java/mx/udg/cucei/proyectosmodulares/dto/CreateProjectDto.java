@@ -13,9 +13,6 @@ public record CreateProjectDto(
         @NotBlank
         @Size(max = 500)
         String description,
-        @NotBlank
-        @Size(max = 5)
-        String presentationSemester,
         @NotEmpty
         @Size(max = 10)
         Set<Integer> modules,

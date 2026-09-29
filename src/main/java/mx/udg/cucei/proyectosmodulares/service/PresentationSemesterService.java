@@ -99,6 +99,24 @@ public class PresentationSemesterService {
         return isWellFormed(presentationSemester.getSemester()) && getSemesterEnd(presentationSemester.getSemester()).isBefore(today);
     }
 
+    /**
+     * The semester a project created today gets registered into. Registration for a semester
+     * opens the month it starts and stays "on time" through its 3rd month; after that latecomers
+     * are pushed to the next semester instead:
+     *   Jan-Mar  -> this year's A (on time)
+     *   Apr-Sep  -> this year's B (Apr-Jun is late for A, Jul-Sep is on time for B)
+     *   Oct-Dec  -> next year's A (late for B)
+     */
+    public static String getProjectRegistrationSemester() {
+        LocalDate today = LocalDate.now();
+        int year = today.getYear();
+        int month = today.getMonthValue();
+
+        if (month <= 3) return year + "A";
+        if (month <= 9) return year + "B";
+        return (year + 1) + "A";
+    }
+
     /** 2026A is Jan 1 - Jun 30 of 2026, 2026B is Jul 1 - Dec 31 of 2026. */
     public static LocalDate getSemesterStart(String semester) {
         int year = Integer.parseInt(semester.substring(0, 4));
