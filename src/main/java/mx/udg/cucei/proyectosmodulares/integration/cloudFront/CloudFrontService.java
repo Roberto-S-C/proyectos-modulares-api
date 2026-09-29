@@ -48,8 +48,8 @@ public class CloudFrontService {
         this.signingKey = keyPair.getPrivate();
     }
 
-    public URL createFileUrl(int projectId, int fileId) {
-        String resourceUrlPattern = "https://" + cloudFrontDomain + "/projects/" + projectId + "/" + fileId;
+    public URL createFileUrl(String fileKey) {
+        String resourceUrlPattern = "https://" + cloudFrontDomain + "/" + fileKey;
         Instant expirationDate = Instant.now().plusSeconds(300); // Five minutes before it expires
 
         CustomSignerRequest signerRequest = CustomSignerRequest.builder()

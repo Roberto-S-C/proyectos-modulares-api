@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -286,18 +287,30 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Approved files can't be modified");
         }
 
+        String previousKey = projectFile.getUrl();
+
+        // Each upload gets its own unique key so CloudFront never serves a stale cached object
+        // at a reused path once a file is replaced.
+        String uniqueSuffix = UUID.randomUUID().toString();
         String fileKey;
         if (file.mimeType().equals("image/jpeg")) {
             // Files stored on /images are Publicly Accessible
-            fileKey = "projects/" + project.getId() + "/images/" + projectFile.getId();
+            fileKey = "projects/" + project.getId() + "/images/" + projectFile.getId() + "-" + uniqueSuffix;
         }
         else {
             // Files stored on /project/{id}/{fileId} are not Publicly Accessible
-            fileKey = "projects/" + project.getId() + "/" + projectFile.getId();
+            fileKey = "projects/" + project.getId() + "/" + projectFile.getId() + "-" + uniqueSuffix;
         }
         projectFile.setUrl(fileKey);
         projectFile.setStatus(ProjectFileStatus.CARGANDO);
         projectFileRepository.save(projectFile);
+
+        // Clean up the object this upload replaces, if there was a real one (not the empty
+        // placeholder, and not the shared default cover image every project starts with).
+        if (previousKey != null && !previousKey.isBlank() && !previousKey.equals("default_project.jpg")) {
+            s3Service.deleteObject(previousKey);
+        }
+
         return s3Service.createPresignedUrl(fileKey, file);
     }
 
@@ -316,7 +329,7 @@ public class ProjectService {
             throw new ResourceNotAvailableException("The requested file is can't be accessed");
         }
 
-        return cloudFrontService.createFileUrl(projectId, fileId);
+        return cloudFrontService.createFileUrl(projectFile.getUrl());
     }
 
     public ProjectFileStatus getProjectFileStatus(int projectId, int fileId) {
