@@ -54,17 +54,17 @@ public class AccountService {
         );
     }
 
-    public List<AccountDto> availableAdvisors(String presentationSemester) {
+    public List<AccountDto> availableAdvisors() {
         return AccountMapper.accountsToAccountsDto(
-                accountRepository.findAll(AccountSpecification.availableAdvisors(presentationSemester))
+                accountRepository.findAll(AccountSpecification.availableAdvisors())
         );
     }
     public boolean isAdvisor (Account account) {
-        return account.getEmail().endsWith("@academicos.udg.mx");
+        return account.getEmail().endsWith(AccountSpecification.ADVISOR_EMAIL_DOMAIN);
     }
 
-    public boolean isAdvisorAvailable (Account account, String presentationSemester) {
-        List<AccountDto> availableAdvisors = availableAdvisors(presentationSemester);
+    public boolean isAdvisorAvailable (Account account) {
+        List<AccountDto> availableAdvisors = availableAdvisors();
         return availableAdvisors.stream()
                 .filter(advisor -> advisor.id().equals(account.getId()))
                 .findAny().isPresent();

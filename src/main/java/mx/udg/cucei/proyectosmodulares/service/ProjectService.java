@@ -112,8 +112,8 @@ public class ProjectService {
                 .orElseThrow(() -> new ResourceNotFoundException("Advisor " + projectDto.advisorId() + " not found"));
 
         if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + advisor.getId() + " can't be chosen as an Advisor");
-        if (!accountService.isAdvisorAvailable(advisor, projectDto.presentationSemester())) {
-            throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available for " + projectDto.presentationSemester());
+        if (!accountService.isAdvisorAvailable(advisor)) {
+            throw new ResourceNotAvailableException("Advisor " + advisor.getId() + " isn't available");
         }
 
         Module aspectosGenerales = moduleService.getAspectosGeneralesModule();
@@ -178,7 +178,7 @@ public class ProjectService {
             if (projectDto.getAdvisorId() == null) throw new BadRequestException("Missing Advisor in the body of the request");
             Account advisor = accountRepository.findById(projectDto.getAdvisorId()).orElseThrow(() -> new ResourceNotFoundException("Account " + projectDto.getAdvisorId() + " doesn't exist"));
             if (!accountService.isAdvisor(advisor)) throw new AccountNotEligibleException("Account " + projectDto.getAdvisorId() + " can't be an Advisor");
-            if (!accountService.isAdvisorAvailable(advisor, projectDto.getPresentationSemester())) throw new ResourceNotAvailableException("Account " + projectDto.getAdvisorId() + " is not available");
+            if (!accountService.isAdvisorAvailable(advisor)) throw new ResourceNotAvailableException("Account " + projectDto.getAdvisorId() + " is not available");
 
             PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.getPresentationSemester());
             project.setPresentationSemester(presentationSemester);

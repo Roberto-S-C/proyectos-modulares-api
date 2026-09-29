@@ -1,11 +1,12 @@
 package mx.udg.cucei.proyectosmodulares.specification;
 
-import jakarta.persistence.criteria.*;
+import jakarta.persistence.criteria.JoinType;
 import mx.udg.cucei.proyectosmodulares.model.Account;
-import mx.udg.cucei.proyectosmodulares.model.Project;
 import org.springframework.data.jpa.domain.Specification;
 
 public class AccountSpecification {
+    public static final String ADVISOR_EMAIL_DOMAIN = "@academicos.udg.mx";
+
     public static Specification<Account> emailContains(String email) {
         return (root, query, builder) -> {
             if (email == null || email.isBlank()) return builder.conjunction();
@@ -30,17 +31,10 @@ public class AccountSpecification {
         };
     }
 
-    public static Specification<Account> availableAdvisors(String semester) {
-        return (root, query, builder) -> {
-            Subquery<String> subquery = query.subquery(String.class);
-            var projectRoot = subquery.from(Project.class);
-            subquery.select(projectRoot.get("advisor").get("id"))
-                    .where(builder.equal(projectRoot.get("presentationSemester").get("semester"), semester));
-
-            return builder.and(
-                builder.like(root.get("role"), "EVALUADOR"),
-                builder.not(root.get("id").in(subquery))
-            );
-        };
+    public static Specification<Account> availableAdvisors() {
+        return (root, query, builder) -> builder.and(
+            builder.equal(root.get("role"), "EVALUADOR"),
+            builder.like(root.get("email"), "%" + ADVISOR_EMAIL_DOMAIN)
+        );
     }
 }
