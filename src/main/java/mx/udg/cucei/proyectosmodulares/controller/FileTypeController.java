@@ -3,6 +3,7 @@ package mx.udg.cucei.proyectosmodulares.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.CreateFileTypeDto;
+import mx.udg.cucei.proyectosmodulares.dto.CreateTemplateUploadDto;
 import mx.udg.cucei.proyectosmodulares.dto.UpdateFileTypeDto;
 import mx.udg.cucei.proyectosmodulares.model.FileType;
 import mx.udg.cucei.proyectosmodulares.service.FileTypeService;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URL;
 import java.util.List;
 
 @RestController
@@ -38,5 +40,11 @@ public class FileTypeController {
     @PreAuthorize("hasRole('ADMIN')")
     public FileType updateFileType(@PathVariable int id, @Valid @RequestBody UpdateFileTypeDto fileType) {
         return fileTypesService.updateFileType(id, fileType);
+    }
+
+    @PostMapping("/{id}/template-upload-url")
+    @PreAuthorize("hasRole('ADMIN')")
+    public URL createTemplateUploadUrl(@PathVariable int id, @Valid @RequestBody CreateTemplateUploadDto template) {
+        return fileTypesService.createTemplateUploadUrl(id, template);
     }
 }

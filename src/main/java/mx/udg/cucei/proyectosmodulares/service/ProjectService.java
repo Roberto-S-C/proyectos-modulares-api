@@ -311,7 +311,7 @@ public class ProjectService {
             s3Service.deleteObject(previousKey);
         }
 
-        return s3Service.createPresignedUrl(fileKey, file);
+        return s3Service.createPresignedUrl(fileKey, file.mimeType(), file.size());
     }
 
     public URL getFileSignedUrl(int projectId, int fileId) {

@@ -2,7 +2,6 @@ package mx.udg.cucei.proyectosmodulares.integration.fileStorage;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import mx.udg.cucei.proyectosmodulares.dto.UploadFileDto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -29,12 +28,12 @@ public class S3Service {
     @Value("${aws.s3.presign-duration-seconds}")
     private Long presignDuration;
 
-    public URL createPresignedUrl (String keyName, UploadFileDto file) {
+    public URL createPresignedUrl (String keyName, String mimeType, Long size) {
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(keyName)
-                .contentType(file.mimeType())
-                .contentLength(file.size())
+                .contentType(mimeType)
+                .contentLength(size)
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
