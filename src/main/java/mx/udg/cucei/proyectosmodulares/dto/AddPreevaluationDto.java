@@ -10,7 +10,7 @@ public record AddPreevaluationDto(
         int projectModuleId,
         @NotNull
         ModulePreevaluationStatus status,
-        @NotNull
+        // Only required when status is PRESENTE; NP doesn't record a progress value.
         ModulePreevaluationProgress progress
 ) {}
 

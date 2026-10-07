@@ -22,4 +22,8 @@ public class ProjectModulePreevaluation {
     @ManyToOne
     @JoinColumn(name = "project_module_id")
     private ProjectModule projectModule;
+    // Which semester this preevaluation happened in.
+    @ManyToOne
+    @JoinColumn(name = "presentation_semester_id")
+    private PresentationSemester presentationSemester;
 }

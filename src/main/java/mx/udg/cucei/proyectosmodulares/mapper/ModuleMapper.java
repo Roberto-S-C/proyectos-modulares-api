@@ -19,14 +19,19 @@ public class ModuleMapper {
     }
 
     public static ProjectModuleDto projectModuleToProjectModuleDto(ProjectModule projectModule) {
-        return new ProjectModuleDto(projectModule.getId(), projectModule.getModule().getName(), projectModule.getStatus());
+        return new ProjectModuleDto(
+                projectModule.getId(),
+                projectModule.getModule().getName(),
+                projectModule.getStatus(),
+                projectModule.getPresentationSemester() != null ? projectModule.getPresentationSemester().getSemester() : null
+        );
     }
 
     public static ProjectModulePreevaluationsDto projectModuleToProjectModulePreevaluationsDto(ProjectModule module) {
         List<PreevaluationDto> preevaluations = module.getPreevaluations().stream()
                 .map(preevaluation -> new PreevaluationDto(
                         preevaluation.getId(),
-                        preevaluation.getProgress().getLabel(),
+                        preevaluation.getProgress() != null ? preevaluation.getProgress().getLabel() : null,
                         preevaluation.getStatus(),
                         AccountMapper.accountToAccountDto(preevaluation.getEvaluator())
                 )).collect(Collectors.toList());

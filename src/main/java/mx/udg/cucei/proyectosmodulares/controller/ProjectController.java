@@ -68,6 +68,24 @@ public class ProjectController {
         return projectService.getProjectModules(id);
     }
 
+    @PostMapping("/{id}/modules")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public ProjectModuleDto addProjectModule(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody AddProjectModuleDto moduleDto) {
+        return projectService.addProjectModule(id, moduleDto);
+    }
+
+    @DeleteMapping("/{id}/modules/{projectModuleId}")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    public void removeProjectModule(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int projectModuleId) {
+        projectService.removeProjectModule(id, projectModuleId);
+    }
+
+    @PatchMapping("/{id}/modules/{projectModuleId}/semester")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProjectModuleDto rescheduleProjectModule(@PathVariable int id, @PathVariable int projectModuleId, @Valid @RequestBody UpdateProjectModuleSemesterDto semesterDto) {
+        return projectService.rescheduleProjectModule(id, projectModuleId, semesterDto);
+    }
+
     @GetMapping("/{id}/modules/preevaluations")
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
     public List<ProjectModulePreevaluationsDto> getProjectModulesPreevaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
@@ -76,8 +94,26 @@ public class ProjectController {
 
     @PostMapping("/{id}/modules/preevaluations")
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
-    public void addProjectModulePreevaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody AddPreevaluationDto preevaluationDto) {
-        projectService.addModulePreevaluation(id, preevaluationDto, jwt.getSubject());
+    public void addProjectModulePreevaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody List<AddPreevaluationDto> preevaluations) {
+        projectService.addModulePreevaluations(id, preevaluations, jwt.getSubject());
+    }
+
+    @PostMapping("/{id}/modules/preevaluations/absence")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    public void markProjectAbsentFromPreevaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        projectService.markProjectAbsentFromPreevaluation(id);
+    }
+
+    @GetMapping("/{id}/preevaluation-comments")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    public List<PreevaluationCommentDto> getPreevaluationComments(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        return projectService.getPreevaluationComments(id);
+    }
+
+    @PostMapping("/{id}/preevaluation-comments")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    public PreevaluationCommentDto addPreevaluationComment(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody CreatePreevaluationCommentDto commentDto) {
+        return projectService.addPreevaluationComment(id, commentDto, jwt.getSubject());
     }
 
     @GetMapping("/{id}/evaluations")

@@ -5,7 +5,8 @@ import mx.udg.cucei.proyectosmodulares.enums.ProjectModuleStatus;
 public record ProjectModuleDto(
         int id,
         String name,
-        ProjectModuleStatus status
+        ProjectModuleStatus status,
+        String presentationSemester
 ) {}
 
 

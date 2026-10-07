@@ -6,7 +6,7 @@ import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 public enum ModulePreevaluationStatus {
 
     PRESENTE,
-    AUSENTE;
+    NP;
 
     @JsonCreator
     public static ModulePreevaluationStatus fromString(String value) {

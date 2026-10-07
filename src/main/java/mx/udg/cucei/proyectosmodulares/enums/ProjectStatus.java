@@ -5,7 +5,11 @@ import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 public enum ProjectStatus {
     APROVADO,
     RECHAZADO,
-    REVISION;
+    REVISION,
+    // The project needs changes before it can be presented this semester.
+    CONDICIONADO,
+    // The team didn't attend the preevaluation.
+    NP;
 
     @JsonCreator
     public static ProjectStatus fromString(String value) {

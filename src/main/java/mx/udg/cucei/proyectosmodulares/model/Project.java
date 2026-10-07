@@ -17,7 +17,7 @@ public class Project {
     private String name;
     private String description;
     @Enumerated(EnumType.STRING)
-    private ProjectStatus status; // REVISION, RECHAZADO, ACEPTADO
+    private ProjectStatus status;
     @ManyToOne
     @JoinColumn(name = "presentation_semester_id")
     private PresentationSemester presentationSemester;

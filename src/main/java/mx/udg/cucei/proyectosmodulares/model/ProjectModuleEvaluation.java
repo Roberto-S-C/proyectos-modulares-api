@@ -20,4 +20,9 @@ public class ProjectModuleEvaluation {
     @ManyToOne
     @JoinColumn(name = "module_question_id")
     private ModuleQuestion moduleQuestion;
+    // Which semester this score was (most recently) given in - lets an evaluator who already
+    // evaluated a project evaluate it again once it's carried into a later semester.
+    @ManyToOne
+    @JoinColumn(name = "presentation_semester_id")
+    private PresentationSemester presentationSemester;
 }

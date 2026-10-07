@@ -11,13 +11,17 @@ public class EvaluationMapper {
         long revision = countFor(statusCounts, ProjectStatus.REVISION);
         long approved = countFor(statusCounts, ProjectStatus.APROVADO);
         long rejected = countFor(statusCounts, ProjectStatus.RECHAZADO);
+        long conditioned = countFor(statusCounts, ProjectStatus.CONDICIONADO);
+        long notPresent = countFor(statusCounts, ProjectStatus.NP);
 
         return new EvaluationDashboardDto(
                 presentationSemester,
-                revision + approved + rejected,
+                revision + approved + rejected + conditioned + notPresent,
                 revision,
                 approved,
-                rejected
+                rejected,
+                conditioned,
+                notPresent
         );
     }
 

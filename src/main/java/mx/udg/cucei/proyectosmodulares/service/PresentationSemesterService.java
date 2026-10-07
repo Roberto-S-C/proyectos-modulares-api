@@ -128,6 +128,11 @@ public class PresentationSemesterService {
         return semester.endsWith("A") ? LocalDate.of(year, 6, 30) : LocalDate.of(year, 12, 31);
     }
 
+    /** Whether `semester` comes strictly after `other` (e.g. "2027A" is after "2026B"). */
+    public static boolean isAfter(String semester, String other) {
+        return getSemesterStart(semester).isAfter(getSemesterStart(other));
+    }
+
     /** A semester can be created while it hasn't ended yet and starts at most ALLOWED_YEARS_AHEAD years from today. */
     private static boolean isWithinAllowedRange(String semester) {
         if (!isWellFormed(semester)) return false;

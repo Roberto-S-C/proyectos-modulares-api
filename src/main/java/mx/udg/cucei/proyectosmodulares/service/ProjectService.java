@@ -13,6 +13,7 @@ import mx.udg.cucei.proyectosmodulares.mapper.AccountMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.FileReviewMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.FilesMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ModuleMapper;
+import mx.udg.cucei.proyectosmodulares.mapper.PreevaluationCommentMapper;
 import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.*;
 import mx.udg.cucei.proyectosmodulares.model.Module;
@@ -36,10 +37,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
-    // Project score = average module score + a small bonus per module (rewards breadth) + a small
-    // bonus per distinct evaluator (rewards being reviewed by more people).
-    private static final BigDecimal MODULE_COUNT_BONUS = new BigDecimal("0.10");
-    private static final BigDecimal EVALUATOR_COUNT_BONUS = new BigDecimal("0.02");
+    // Project score = average module score (1-5), rescaled to 0-100.
+    private static final BigDecimal MAX_MODULE_SCORE = BigDecimal.valueOf(5);
+    private static final BigDecimal SCORE_SCALE_FACTOR = BigDecimal.valueOf(100);
 
     private final ProjectRepository projectRepository;
     private final AccountRepository accountRepository;
@@ -55,6 +55,7 @@ public class ProjectService {
     private final ProjectModulePreevaluationRepository projectModulePreevaluationRepository;
     private final ProjectModuleRepository projectModuleRepository;
     private final ProjectModuleEvaluationRepository projectModuleEvaluationRepository;
+    private final PreevaluationCommentRepository preevaluationCommentRepository;
     private final PresentationSemesterService presentationSemesterService;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
@@ -144,7 +145,9 @@ public class ProjectService {
             ProjectModule projectModule = new ProjectModule();
             projectModule.setProject(newProject);
             projectModule.setModule(module);
-            projectModule.setStatus(selectedModuleIds.contains(module.getId()) ? ProjectModuleStatus.REVISION : ProjectModuleStatus.NA);
+            boolean isSelected = selectedModuleIds.contains(module.getId());
+            projectModule.setStatus(isSelected ? ProjectModuleStatus.REVISION : ProjectModuleStatus.NA);
+            projectModule.setPresentationSemester(isSelected ? presentationSemester : null);
             return projectModule;
         }).collect(Collectors.toList());
         projectModuleRepository.saveAll(projectModules);
@@ -168,7 +171,7 @@ public class ProjectService {
         }
 
         if (projectDto.getPresentationSemester() != null) {
-            if (!project.getStatus().equals("REVISION")) throw new ResourceNotAvailableException("Presentation Semester can't be modified for this project");
+            if (project.getStatus() != ProjectStatus.REVISION) throw new ResourceNotAvailableException("Presentation Semester can't be modified for this project");
             if (!isPresentationSemesterValid(projectDto.getPresentationSemester())) throw new BadRequestException("Invalid Presentation Semester");
 
             if (projectDto.getAdvisorId() == null) throw new BadRequestException("Missing Advisor in the body of the request");
@@ -183,6 +186,102 @@ public class ProjectService {
 
         projectRepository.save(project);
         return ProjectMapper.projectToProjectDto(project);
+    }
+
+    @Transactional
+    public ProjectModuleDto addProjectModule(int projectId, AddProjectModuleDto moduleDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getModule().getId() == moduleDto.moduleId())
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleDto.moduleId() + " not found for project " + projectId));
+
+        if (projectModule.getStatus() != ProjectModuleStatus.NA) {
+            throw new ResourceNotAvailableException("Module " + moduleDto.moduleId() + " is already part of project " + projectId + " this semester");
+        }
+
+        PresentationSemester registrationSemester = presentationSemesterService
+                .findOrCreateBySemester(PresentationSemesterService.getProjectRegistrationSemester());
+
+        projectModule.setStatus(ProjectModuleStatus.REVISION);
+        projectModule.setPresentationSemester(registrationSemester);
+        projectModuleRepository.save(projectModule);
+
+        // A finalized project needs to go through preevaluation again now that it has a new,
+        // not-yet-evaluated module; recomputeProjectStatusAfterPreevaluation only ever
+        // tightens status (REVISION -> APROVADO/CONDICIONADO), so reopening it is explicit here.
+        if (project.getStatus() == ProjectStatus.APROVADO || project.getStatus() == ProjectStatus.CONDICIONADO) {
+            project.setStatus(ProjectStatus.REVISION);
+        }
+        advanceProjectSemesterIfNeeded(project, registrationSemester);
+        projectRepository.save(project);
+
+        return ModuleMapper.projectModuleToProjectModuleDto(projectModule);
+    }
+
+    @Transactional
+    public void removeProjectModule(int projectId, int projectModuleId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getId() == projectModuleId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + projectId));
+
+        if (projectModule.getModule().getId() == moduleService.getAspectosGeneralesModule().getId()) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is required and can't be removed");
+        }
+        if (projectModule.getStatus() != ProjectModuleStatus.NA && projectModule.getStatus() != ProjectModuleStatus.REVISION) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " can't be removed once it has been preevaluated");
+        }
+
+        projectModule.setStatus(ProjectModuleStatus.NA);
+        projectModule.setPresentationSemester(null);
+        projectModuleRepository.save(projectModule);
+
+        recomputeProjectStatusAfterPreevaluation(project);
+    }
+
+    @Transactional
+    public ProjectModuleDto rescheduleProjectModule(int projectId, int projectModuleId, UpdateProjectModuleSemesterDto semesterDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getId() == projectModuleId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + projectId));
+
+        if (projectModule.getStatus() == ProjectModuleStatus.APROVADO) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is already APROVADO and can't be rescheduled");
+        }
+
+        PresentationSemester newSemester = presentationSemesterService.findOrCreateBySemester(semesterDto.presentationSemester());
+
+        projectModule.setPresentationSemester(newSemester);
+        // Scheduling a dormant/dropped module for a semester is how it re-enters the
+        // preevaluation queue; a module that's already REVISION just has its target date moved.
+        if (projectModule.getStatus() == ProjectModuleStatus.NA || projectModule.getStatus() == ProjectModuleStatus.NP) {
+            projectModule.setStatus(ProjectModuleStatus.REVISION);
+        }
+        projectModuleRepository.save(projectModule);
+
+        if (project.getStatus() == ProjectStatus.APROVADO || project.getStatus() == ProjectStatus.CONDICIONADO) {
+            project.setStatus(ProjectStatus.REVISION);
+        }
+        advanceProjectSemesterIfNeeded(project, newSemester);
+        projectRepository.save(project);
+
+        return ModuleMapper.projectModuleToProjectModuleDto(projectModule);
+    }
+
+    private void advanceProjectSemesterIfNeeded(Project project, PresentationSemester candidate) {
+        if (PresentationSemesterService.isAfter(candidate.getSemester(), project.getPresentationSemester().getSemester())) {
+            project.setPresentationSemester(candidate);
+        }
     }
 
     @Transactional
@@ -363,34 +462,107 @@ public class ProjectService {
     }
 
     @Transactional
-    public void addModulePreevaluation(int projectId, AddPreevaluationDto preevaluationDto, String evaluatorId) {
+    public void addModulePreevaluations(int projectId, List<AddPreevaluationDto> preevaluations, String evaluatorId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
-
-        ProjectModule projectModule = project.getModules().stream()
-                .filter(module -> module.getId() == preevaluationDto.projectModuleId())
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Module " + preevaluationDto.projectModuleId() + " not found for project " + projectId));
 
         Account evaluator = accountRepository.findById(evaluatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
 
-        ProjectModulePreevaluation preevaluation = projectModulePreevaluationRepository
-                .findByProjectModuleIdAndEvaluatorId(projectModule.getId(), evaluatorId)
-                .orElseGet(ProjectModulePreevaluation::new);
-        preevaluation.setStatus(preevaluationDto.status());
-        preevaluation.setProgress(preevaluationDto.progress());
-        preevaluation.setEvaluator(evaluator);
-        preevaluation.setProjectModule(projectModule);
-        projectModulePreevaluationRepository.save(preevaluation);
+        Map<Integer, ProjectModule> projectModuleById = project.getModules().stream()
+                .collect(Collectors.toMap(ProjectModule::getId, module -> module));
 
-        if (preevaluationDto.status() == ModulePreevaluationStatus.AUSENTE) {
-            project.setStatus(ProjectStatus.RECHAZADO);
-            projectRepository.save(project);
+        List<Integer> requiredModuleIds = project.getModules().stream()
+                .filter(module -> module.getStatus() == ProjectModuleStatus.REVISION)
+                .map(ProjectModule::getId)
+                .collect(Collectors.toList());
+        Set<Integer> submittedModuleIds = preevaluations.stream()
+                .map(AddPreevaluationDto::projectModuleId)
+                .collect(Collectors.toSet());
+        if (!submittedModuleIds.containsAll(requiredModuleIds)) {
+            throw new BadRequestException("All modules of project " + projectId + " must be preevaluated");
+        }
 
-            projectModule.setStatus(ProjectModuleStatus.RECHAZADO);
+        for (AddPreevaluationDto preevaluationDto : preevaluations) {
+            ProjectModule projectModule = projectModuleById.get(preevaluationDto.projectModuleId());
+            if (projectModule == null) {
+                throw new ResourceNotFoundException("Module " + preevaluationDto.projectModuleId() + " not found for project " + projectId);
+            }
+
+            ProjectModulePreevaluation preevaluation = projectModulePreevaluationRepository
+                    .findByProjectModuleIdAndEvaluatorId(projectModule.getId(), evaluatorId)
+                    .orElseGet(ProjectModulePreevaluation::new);
+            preevaluation.setStatus(preevaluationDto.status());
+            preevaluation.setProgress(preevaluationDto.progress());
+            preevaluation.setEvaluator(evaluator);
+            preevaluation.setProjectModule(projectModule);
+            preevaluation.setPresentationSemester(projectModule.getPresentationSemester());
+            projectModulePreevaluationRepository.save(preevaluation);
+
+            // PRESENTE means the team showed adequate progress on this module - it's now ready
+            // for full evaluation. NP means the evaluators didn't consider it ready, so the
+            // module is dropped from this semester.
+            projectModule.setStatus(preevaluationDto.status() == ModulePreevaluationStatus.NP
+                    ? ProjectModuleStatus.NP
+                    : ProjectModuleStatus.APROVADO);
             projectModuleRepository.save(projectModule);
         }
+
+        recomputeProjectStatusAfterPreevaluation(project);
+    }
+
+    private void recomputeProjectStatusAfterPreevaluation(Project project) {
+        List<ProjectModule> evaluableModules = project.getModules().stream()
+                .filter(module -> module.getStatus() != ProjectModuleStatus.NA)
+                .collect(Collectors.toList());
+
+        boolean stillPending = evaluableModules.stream()
+                .anyMatch(module -> module.getStatus() == ProjectModuleStatus.REVISION);
+        if (stillPending) {
+            return;
+        }
+
+        boolean anyNotPresent = evaluableModules.stream()
+                .anyMatch(module -> module.getStatus() == ProjectModuleStatus.NP);
+
+        project.setStatus(anyNotPresent ? ProjectStatus.CONDICIONADO : ProjectStatus.APROVADO);
+        projectRepository.save(project);
+    }
+
+    @Transactional
+    public void markProjectAbsentFromPreevaluation(int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        project.setStatus(ProjectStatus.NP);
+        projectRepository.save(project);
+    }
+
+    public List<PreevaluationCommentDto> getPreevaluationComments(int projectId) {
+        if (!projectRepository.existsById(projectId)) {
+            throw new ResourceNotFoundException("Project " + projectId + " not found");
+        }
+
+        List<PreevaluationComment> comments = preevaluationCommentRepository.findByProjectIdOrderByCreatedAtDesc(projectId);
+        return PreevaluationCommentMapper.preevaluationCommentsToDto(comments);
+    }
+
+    @Transactional
+    public PreevaluationCommentDto addPreevaluationComment(int projectId, CreatePreevaluationCommentDto commentDto, String accountId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account " + accountId + " not found"));
+
+        PreevaluationComment comment = new PreevaluationComment();
+        comment.setComment(commentDto.comment());
+        comment.setAccount(account);
+        comment.setProject(project);
+        comment.setPresentationSemester(project.getPresentationSemester());
+        preevaluationCommentRepository.save(comment);
+
+        return PreevaluationCommentMapper.preevaluationCommentToDto(comment);
     }
 
     public ProjectEvaluationsDto getProjectEvaluations(int projectId) {
@@ -410,7 +582,13 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
-        return ModuleMapper.projectModulesToProjectModuleQuestionsDto(project.getModules());
+        // Only modules that passed preevaluation (APROVADO) are ready for full evaluation;
+        // matches addProjectEvaluation's requirement.
+        List<ProjectModule> evaluableModules = project.getModules().stream()
+                .filter(projectModule -> projectModule.getStatus() == ProjectModuleStatus.APROVADO)
+                .collect(Collectors.toList());
+
+        return ModuleMapper.projectModulesToProjectModuleQuestionsDto(evaluableModules);
     }
 
     public ProjectModuleEvaluationsDto getProjectModuleEvaluations(int projectId, int projectModuleId) {
@@ -444,14 +622,19 @@ public class ProjectService {
         Account evaluator = accountRepository.findById(evaluatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
 
-        if (projectModuleEvaluationRepository.existsByEvaluatorIdAndProjectModule_Project_Id(evaluatorId, projectId)) {
-            throw new ResourceNotAvailableException("Account " + evaluatorId + " has already evaluated project " + projectId);
+        if (projectModuleEvaluationRepository.existsByEvaluatorIdAndProjectModule_Project_IdAndPresentationSemesterId(
+                evaluatorId, projectId, project.getPresentationSemester().getId())) {
+            throw new ResourceNotAvailableException("Account " + evaluatorId + " has already evaluated project " + projectId + " this semester");
         }
 
-        List<ProjectModule> projectModules = project.getModules();
+        // Only modules that passed preevaluation (APROVADO) are required and counted in the
+        // score; NA modules aren't being presented, and NP modules were dropped this semester.
+        List<ProjectModule> evaluableModules = project.getModules().stream()
+                .filter(projectModule -> projectModule.getStatus() == ProjectModuleStatus.APROVADO)
+                .collect(Collectors.toList());
 
         // Every (projectModuleId, moduleQuestionId) pair the project actually requires.
-        Map<Integer, List<Integer>> requiredQuestionIdsByModule = projectModules.stream()
+        Map<Integer, List<Integer>> requiredQuestionIdsByModule = evaluableModules.stream()
                 .collect(Collectors.toMap(
                         ProjectModule::getId,
                         projectModule -> projectModule.getModule().getQuestions().stream()
@@ -477,7 +660,7 @@ public class ProjectService {
             }
         }
 
-        Map<Integer, ProjectModule> projectModuleById = projectModules.stream()
+        Map<Integer, ProjectModule> projectModuleById = evaluableModules.stream()
                 .collect(Collectors.toMap(ProjectModule::getId, projectModule -> projectModule));
 
         for (CreateModuleEvaluationDto evaluationDto : evaluations) {
@@ -494,11 +677,11 @@ public class ProjectService {
             projectModuleEvaluation.setProjectModule(projectModule);
             projectModuleEvaluation.setModuleQuestion(moduleQuestion);
             projectModuleEvaluation.setScore(evaluationDto.score());
+            projectModuleEvaluation.setPresentationSemester(project.getPresentationSemester());
             projectModuleEvaluationRepository.save(projectModuleEvaluation);
         }
 
-        Set<String> distinctEvaluatorIds = new HashSet<>();
-        for (ProjectModule projectModule : projectModules) {
+        for (ProjectModule projectModule : evaluableModules) {
             List<ProjectModuleEvaluation> moduleEvaluations = projectModuleEvaluationRepository.findByProjectModuleId(projectModule.getId());
 
             double averageScore = moduleEvaluations.stream()
@@ -507,19 +690,18 @@ public class ProjectService {
                     .orElse(0);
             projectModule.setScore(BigDecimal.valueOf(averageScore).setScale(2, RoundingMode.HALF_UP));
             projectModuleRepository.save(projectModule);
-
-            moduleEvaluations.forEach(moduleEvaluation -> distinctEvaluatorIds.add(moduleEvaluation.getEvaluator().getId()));
         }
 
-        BigDecimal averageModuleScore = projectModules.stream()
+        BigDecimal averageModuleScore = evaluableModules.stream()
                 .map(ProjectModule::getScore)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .divide(BigDecimal.valueOf(projectModules.size()), 10, RoundingMode.HALF_UP);
+                .divide(BigDecimal.valueOf(evaluableModules.size()), 10, RoundingMode.HALF_UP);
 
-        BigDecimal moduleCountBonus = MODULE_COUNT_BONUS.multiply(BigDecimal.valueOf(projectModules.size()));
-        BigDecimal evaluatorCountBonus = EVALUATOR_COUNT_BONUS.multiply(BigDecimal.valueOf(distinctEvaluatorIds.size()));
-
-        BigDecimal projectScore = averageModuleScore.add(moduleCountBonus).add(evaluatorCountBonus)
+        // Rescale the 1-5 average onto a 0-100 scale (5/5 -> 100, 1/5 -> 20). No bonuses: not
+        // for module count, and not for how many evaluators reviewed the project.
+        BigDecimal projectScore = averageModuleScore
+                .divide(MAX_MODULE_SCORE, 10, RoundingMode.HALF_UP)
+                .multiply(SCORE_SCALE_FACTOR)
                 .setScale(2, RoundingMode.HALF_UP);
 
         project.setScore(projectScore);
