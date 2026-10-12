@@ -229,7 +229,7 @@ public class ProjectService {
                     + semester.getSemester() + " preevaluation date");
         }
 
-        return scheduleNewModule(project, moduleDto.moduleId());
+        return scheduleNewModule(project, moduleDto.projectModuleId());
     }
 
     /**
@@ -253,18 +253,18 @@ public class ProjectService {
                     + semester.getSemester() + " evaluation date");
         }
 
-        return scheduleNewModule(project, moduleDto.moduleId());
+        return scheduleNewModule(project, moduleDto.projectModuleId());
     }
 
     /** Moves an NA module into the project's current semester as a new module (NA -> REVISION). */
-    private ProjectModuleDto scheduleNewModule(Project project, int moduleId) {
+    private ProjectModuleDto scheduleNewModule(Project project, int projectModuleId) {
         ProjectModule projectModule = project.getModules().stream()
-                .filter(module -> module.getModule().getId() == moduleId)
+                .filter(module -> module.getId() == projectModuleId)
                 .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found for project " + project.getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + project.getId()));
 
         if (projectModule.getStatus() != ProjectModuleStatus.NA) {
-            throw new ResourceNotAvailableException("Module " + moduleId + " is already part of project " + project.getId());
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is already part of project " + project.getId());
         }
 
         PresentationSemester semester = project.getPresentationSemester();

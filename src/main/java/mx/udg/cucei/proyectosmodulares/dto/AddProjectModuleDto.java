@@ -4,5 +4,5 @@ import jakarta.validation.constraints.Positive;
 
 public record AddProjectModuleDto(
         @Positive
-        int moduleId
+        int projectModuleId
 ) {}
