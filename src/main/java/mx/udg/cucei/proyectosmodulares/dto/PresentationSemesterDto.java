@@ -5,5 +5,6 @@ import java.time.LocalDate;
 public record PresentationSemesterDto(
         int id,
         String semester,
-        LocalDate date
+        LocalDate preevaluationDate,
+        LocalDate evaluationDate
 ) {}

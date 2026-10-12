@@ -7,5 +7,6 @@ public record EvaluationDashboardDto(
         long approvedProjects,
         long rejectedProjects,
         long conditionedProjects,
-        long notPresentProjects
+        long notPresentProjects,
+        long completedProjects
 ) {}

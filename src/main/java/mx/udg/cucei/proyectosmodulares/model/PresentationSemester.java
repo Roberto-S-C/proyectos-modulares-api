@@ -13,5 +13,6 @@ public class PresentationSemester {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     private String semester;
-    private LocalDate date;
+    private LocalDate preevaluationDate;
+    private LocalDate evaluationDate;
 }

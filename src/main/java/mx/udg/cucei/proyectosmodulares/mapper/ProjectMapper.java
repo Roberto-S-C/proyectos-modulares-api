@@ -27,7 +27,8 @@ public class ProjectMapper {
                 project.getName(),
                 project.getStatus(),
                 project.getDescription(),
-                project.getPresentationSemester().getDate(),
+                project.getPresentationSemester().getEvaluationDate(),
+                project.getPresentationSemester().getPreevaluationDate(),
                 project.getPresentationSemester().getSemester(),
                 getCoverImageUrl(project)
         );

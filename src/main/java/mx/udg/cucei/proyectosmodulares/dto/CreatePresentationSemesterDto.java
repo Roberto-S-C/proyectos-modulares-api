@@ -9,5 +9,8 @@ public record CreatePresentationSemesterDto(
         String semester,
 
         @NotBlank
-        String date
+        String preevaluationDate,
+
+        @NotBlank
+        String evaluationDate
 ) {}

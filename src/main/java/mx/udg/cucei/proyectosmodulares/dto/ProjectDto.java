@@ -10,6 +10,7 @@ public record ProjectDto(
         ProjectStatus status,
         String description,
         LocalDate presentationDate,
+        LocalDate preevaluationDate,
         String presentationSemester,
         String coverImageUrl
 ) {}

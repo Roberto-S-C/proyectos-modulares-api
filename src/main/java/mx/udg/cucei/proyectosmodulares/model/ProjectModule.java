@@ -23,10 +23,16 @@ public class ProjectModule {
     @ManyToOne
     @JoinColumn(name = "module_id")
     private Module module;
-    // Which semester this module is currently scheduled for; null while NA (not scheduled).
+    // Which semester this module is currently presented/evaluated in; null while NA. The
+    // rollover moves it forward every semester.
     @ManyToOne
-    @JoinColumn(name = "presentation_semester_id")
-    private PresentationSemester presentationSemester;
+    @JoinColumn(name = "evaluation_semester_id")
+    private PresentationSemester evaluationSemester;
+    // Which semester this module was added to the project in (NA -> REVISION); null while NA.
+    // Never touched by the rollover, it's what tells a new module from a carried-over one.
+    @ManyToOne
+    @JoinColumn(name = "created_semester_id")
+    private PresentationSemester createdSemester;
     @OneToMany(mappedBy = "projectModule")
     private List<ProjectModulePreevaluation> preevaluations;
 }

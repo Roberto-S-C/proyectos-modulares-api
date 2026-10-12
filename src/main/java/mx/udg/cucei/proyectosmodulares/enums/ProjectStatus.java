@@ -9,7 +9,12 @@ public enum ProjectStatus {
     // The project needs changes before it can be presented this semester.
     CONDICIONADO,
     // The team didn't attend the preevaluation.
-    NP;
+    NP,
+    // Every module the project ever selected (no NA left) has been APROVADO.
+    COMPLETADO,
+    // Reached the preevaluation date without adding a new module this semester. Can't be
+    // (pre)evaluated until it adds one, which puts it back in REVISION.
+    ATRASADO;
 
     @JsonCreator
     public static ProjectStatus fromString(String value) {

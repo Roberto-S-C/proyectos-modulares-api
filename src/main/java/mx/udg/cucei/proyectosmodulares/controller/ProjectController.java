@@ -69,73 +69,73 @@ public class ProjectController {
     }
 
     @PostMapping("/{id}/modules")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public ProjectModuleDto addProjectModule(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody AddProjectModuleDto moduleDto) {
         return projectService.addProjectModule(id, moduleDto);
     }
 
+    @PostMapping("/{id}/modules/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProjectModuleDto addAdminProjectModule(@PathVariable int id, @Valid @RequestBody AddProjectModuleDto moduleDto) {
+        return projectService.addAdminProjectModule(id, moduleDto);
+    }
+
     @DeleteMapping("/{id}/modules/{projectModuleId}")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN')")
     public void removeProjectModule(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int projectModuleId) {
         projectService.removeProjectModule(id, projectModuleId);
     }
 
-    @PatchMapping("/{id}/modules/{projectModuleId}/semester")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ProjectModuleDto rescheduleProjectModule(@PathVariable int id, @PathVariable int projectModuleId, @Valid @RequestBody UpdateProjectModuleSemesterDto semesterDto) {
-        return projectService.rescheduleProjectModule(id, projectModuleId, semesterDto);
-    }
-
     @GetMapping("/{id}/modules/preevaluations")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id) or hasRole('EVALUADOR')")
     public List<ProjectModulePreevaluationsDto> getProjectModulesPreevaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         return projectService.getProjectModulesPreevaluations(id);
     }
 
     @PostMapping("/{id}/modules/preevaluations")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR')")
     public void addProjectModulePreevaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody List<AddPreevaluationDto> preevaluations) {
         projectService.addModulePreevaluations(id, preevaluations, jwt.getSubject());
     }
 
     @PostMapping("/{id}/modules/preevaluations/absence")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR')")
     public void markProjectAbsentFromPreevaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         projectService.markProjectAbsentFromPreevaluation(id);
     }
 
     @GetMapping("/{id}/preevaluation-comments")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public List<PreevaluationCommentDto> getPreevaluationComments(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         return projectService.getPreevaluationComments(id);
     }
 
     @PostMapping("/{id}/preevaluation-comments")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public PreevaluationCommentDto addPreevaluationComment(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody CreatePreevaluationCommentDto commentDto) {
         return projectService.addPreevaluationComment(id, commentDto, jwt.getSubject());
     }
 
     @GetMapping("/{id}/evaluations")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR') or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id) or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public ProjectEvaluationsDto getProjectEvaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         return projectService.getProjectEvaluations(id);
     }
 
     @PostMapping("/{id}/evaluations")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR')")
     public void addProjectEvaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody List<CreateModuleEvaluationDto> evaluations) {
         projectService.addProjectEvaluation(id, evaluations, jwt.getSubject());
     }
 
     @GetMapping("/{id}/modules/questions")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR')")
     public List<ProjectModuleQuestionsDto> getProjectModuleQuestions(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
         return projectService.getProjectModuleQuestions(id);
     }
 
     @GetMapping("/{id}/modules/{projectModuleId}/evaluations")
-    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectEvaluator(#jwt.subject, #id)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EVALUADOR')")
     public ProjectModuleEvaluationsDto getProjectModuleEvaluations(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int projectModuleId) {
         return projectService.getProjectModuleEvaluations(id, projectModuleId);
     }

@@ -18,6 +18,7 @@ import mx.udg.cucei.proyectosmodulares.mapper.ProjectMapper;
 import mx.udg.cucei.proyectosmodulares.model.*;
 import mx.udg.cucei.proyectosmodulares.model.Module;
 import mx.udg.cucei.proyectosmodulares.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +60,10 @@ public class ProjectService {
     private final PresentationSemesterService presentationSemesterService;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
+
+    // Evaluation is only allowed on the semester's evaluation_date; off while testing.
+    @Value("${app.evaluation.enforce-date:false}")
+    private boolean enforceEvaluationDate;
 
     public List<ProjectDto> getAllProjects() {
         List<ProjectDto> projects = new ArrayList<ProjectDto>();
@@ -123,6 +128,10 @@ public class ProjectService {
         if (!moduleService.areModulesValid(selectedModuleIds.stream().toList())) {
             throw new ResourceNotFoundException("Invalid Project Modules Provided");
         }
+        // Every semester a project has to present at least one new module, Aspectos Generales doesn't count.
+        if (selectedModuleIds.size() < 2) {
+            throw new BadRequestException("At least one module besides Aspectos Generales must be selected");
+        }
 
         PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(PresentationSemesterService.getProjectRegistrationSemester());
 
@@ -147,7 +156,8 @@ public class ProjectService {
             projectModule.setModule(module);
             boolean isSelected = selectedModuleIds.contains(module.getId());
             projectModule.setStatus(isSelected ? ProjectModuleStatus.REVISION : ProjectModuleStatus.NA);
-            projectModule.setPresentationSemester(isSelected ? presentationSemester : null);
+            projectModule.setCreatedSemester(isSelected ? presentationSemester : null);
+            projectModule.setEvaluationSemester(isSelected ? presentationSemester : null);
             return projectModule;
         }).collect(Collectors.toList());
         projectModuleRepository.saveAll(projectModules);
@@ -168,6 +178,16 @@ public class ProjectService {
         if (projectDto.getStatus() != null) {
             if (!userRole.equals("ADMIN")) throw new UnauthorizedException("Required ADMIN role for this action");
             project.setStatus(projectDto.getStatus());
+
+            // An ADMIN approving the project overrides the preevaluation: everything still
+            // pending or not presented is approved along with it, unselected (NA) modules stay out.
+            if (projectDto.getStatus() == ProjectStatus.APROVADO) {
+                List<ProjectModule> pendingModules = project.getModules().stream()
+                        .filter(module -> module.getStatus() == ProjectModuleStatus.REVISION || module.getStatus() == ProjectModuleStatus.NP)
+                        .collect(Collectors.toList());
+                pendingModules.forEach(module -> module.setStatus(ProjectModuleStatus.APROVADO));
+                projectModuleRepository.saveAll(pendingModules);
+            }
         }
 
         if (projectDto.getPresentationSemester() != null) {
@@ -193,29 +213,70 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
+        // CONDICIONADO projects have to fix their NP modules first, and COMPLETADO is sealed.
+        // ATRASADO only happens once this window is closed, it's here so a late module still clears it.
+        boolean canAddModules = project.getStatus() == ProjectStatus.REVISION
+                || project.getStatus() == ProjectStatus.APROVADO
+                || project.getStatus() == ProjectStatus.ATRASADO;
+        if (!canAddModules) {
+            throw new ResourceNotAvailableException("Project " + projectId + " must be REVISION, APROVADO or ATRASADO to have modules added");
+        }
+
+        PresentationSemester semester = project.getPresentationSemester();
+        if (!presentationSemesterService.isModuleRegistrationOpen(semester)) {
+            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added between the "
+                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+                    + semester.getSemester() + " preevaluation date");
+        }
+
+        return scheduleNewModule(project, moduleDto.moduleId());
+    }
+
+    /**
+     * ADMIN module registration: same as members but open until the day before the evaluation
+     * date (past the preevaluation date) and for any project that isn't COMPLETADO/RECHAZADO, so
+     * ATRASADO, CONDICIONADO and NP projects can still present this semester.
+     */
+    @Transactional
+    public ProjectModuleDto addAdminProjectModule(int projectId, AddProjectModuleDto moduleDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        if (project.getStatus() == ProjectStatus.COMPLETADO || project.getStatus() == ProjectStatus.RECHAZADO) {
+            throw new ResourceNotAvailableException("Project " + projectId + " is " + project.getStatus() + " and can't have modules added");
+        }
+
+        PresentationSemester semester = project.getPresentationSemester();
+        if (!presentationSemesterService.isAdminModuleRegistrationOpen(semester)) {
+            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added between the "
+                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+                    + semester.getSemester() + " evaluation date");
+        }
+
+        return scheduleNewModule(project, moduleDto.moduleId());
+    }
+
+    /** Moves an NA module into the project's current semester as a new module (NA -> REVISION). */
+    private ProjectModuleDto scheduleNewModule(Project project, int moduleId) {
         ProjectModule projectModule = project.getModules().stream()
-                .filter(module -> module.getModule().getId() == moduleDto.moduleId())
+                .filter(module -> module.getModule().getId() == moduleId)
                 .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleDto.moduleId() + " not found for project " + projectId));
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found for project " + project.getId()));
 
         if (projectModule.getStatus() != ProjectModuleStatus.NA) {
-            throw new ResourceNotAvailableException("Module " + moduleDto.moduleId() + " is already part of project " + projectId + " this semester");
+            throw new ResourceNotAvailableException("Module " + moduleId + " is already part of project " + project.getId());
         }
 
-        PresentationSemester registrationSemester = presentationSemesterService
-                .findOrCreateBySemester(PresentationSemesterService.getProjectRegistrationSemester());
-
+        PresentationSemester semester = project.getPresentationSemester();
         projectModule.setStatus(ProjectModuleStatus.REVISION);
-        projectModule.setPresentationSemester(registrationSemester);
+        projectModule.setCreatedSemester(semester);
+        projectModule.setEvaluationSemester(semester);
         projectModuleRepository.save(projectModule);
 
-        // A finalized project needs to go through preevaluation again now that it has a new,
-        // not-yet-evaluated module; recomputeProjectStatusAfterPreevaluation only ever
-        // tightens status (REVISION -> APROVADO/CONDICIONADO), so reopening it is explicit here.
-        if (project.getStatus() == ProjectStatus.APROVADO || project.getStatus() == ProjectStatus.CONDICIONADO) {
-            project.setStatus(ProjectStatus.REVISION);
-        }
-        advanceProjectSemesterIfNeeded(project, registrationSemester);
+        // The new module has to be preevaluated, so the project goes back to REVISION whatever
+        // it was (APROVADO, ATRASADO, CONDICIONADO, NP); recomputeProjectStatusAfterPreevaluation
+        // takes it from there once every REVISION module is preevaluated.
+        project.setStatus(ProjectStatus.REVISION);
         projectRepository.save(project);
 
         return ModuleMapper.projectModuleToProjectModuleDto(projectModule);
@@ -234,54 +295,95 @@ public class ProjectService {
         if (projectModule.getModule().getId() == moduleService.getAspectosGeneralesModule().getId()) {
             throw new ResourceNotAvailableException("Module " + projectModuleId + " is required and can't be removed");
         }
-        if (projectModule.getStatus() != ProjectModuleStatus.NA && projectModule.getStatus() != ProjectModuleStatus.REVISION) {
-            throw new ResourceNotAvailableException("Module " + projectModuleId + " can't be removed once it has been preevaluated");
+        if (projectModule.getStatus() == ProjectModuleStatus.APROVADO) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is APROVADO and can't be removed");
         }
 
         projectModule.setStatus(ProjectModuleStatus.NA);
-        projectModule.setPresentationSemester(null);
+        projectModule.setCreatedSemester(null);
+        projectModule.setEvaluationSemester(null);
         projectModuleRepository.save(projectModule);
+
+        // Removing the only new module of the semester would otherwise let the project be
+        // approved without presenting anything new, so it falls behind instead.
+        boolean canFallBehind = project.getStatus() != ProjectStatus.COMPLETADO && project.getStatus() != ProjectStatus.RECHAZADO;
+        if (canFallBehind && isMissingNewModule(project)) {
+            project.setStatus(ProjectStatus.ATRASADO);
+            projectRepository.save(project);
+            return;
+        }
 
         recomputeProjectStatusAfterPreevaluation(project);
     }
 
+    /**
+     * Run daily. Every project still presenting in a semester whose rollover date (evaluation
+     * date + 30 days) has passed moves on to the next semester: back to REVISION, and every
+     * module presented so far is preevaluated again there (APROVADO -> REVISION, NP stays NP
+     * until an ADMIN acts on it). COMPLETADO is final and RECHAZADO is an ADMIN decision, so
+     * neither rolls over. A project several semesters behind catches up one semester at a time.
+     */
     @Transactional
-    public ProjectModuleDto rescheduleProjectModule(int projectId, int projectModuleId, UpdateProjectModuleSemesterDto semesterDto) {
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+    public void rolloverProjects() {
+        for (Project project : projectRepository.findByStatusNotIn(List.of(ProjectStatus.COMPLETADO, ProjectStatus.RECHAZADO))) {
+            while (PresentationSemesterService.hasRolledOver(project.getPresentationSemester())) {
+                PresentationSemester nextSemester = presentationSemesterService
+                        .findOrCreateBySemester(PresentationSemesterService.getNextSemester(project.getPresentationSemester().getSemester()));
 
-        ProjectModule projectModule = project.getModules().stream()
-                .filter(module -> module.getId() == projectModuleId)
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + projectId));
+                project.setPresentationSemester(nextSemester);
+                project.setStatus(ProjectStatus.REVISION);
 
-        if (projectModule.getStatus() == ProjectModuleStatus.APROVADO) {
-            throw new ResourceNotAvailableException("Module " + projectModuleId + " is already APROVADO and can't be rescheduled");
+                List<ProjectModule> presentedModules = project.getModules().stream()
+                        .filter(module -> module.getStatus() != ProjectModuleStatus.NA)
+                        .collect(Collectors.toList());
+                presentedModules.forEach(module -> {
+                    if (module.getStatus() == ProjectModuleStatus.APROVADO) {
+                        module.setStatus(ProjectModuleStatus.REVISION);
+                    }
+                    module.setEvaluationSemester(nextSemester);
+                });
+                projectModuleRepository.saveAll(presentedModules);
+            }
+            projectRepository.save(project);
         }
-
-        PresentationSemester newSemester = presentationSemesterService.findOrCreateBySemester(semesterDto.presentationSemester());
-
-        projectModule.setPresentationSemester(newSemester);
-        // Scheduling a dormant/dropped module for a semester is how it re-enters the
-        // preevaluation queue; a module that's already REVISION just has its target date moved.
-        if (projectModule.getStatus() == ProjectModuleStatus.NA || projectModule.getStatus() == ProjectModuleStatus.NP) {
-            projectModule.setStatus(ProjectModuleStatus.REVISION);
-        }
-        projectModuleRepository.save(projectModule);
-
-        if (project.getStatus() == ProjectStatus.APROVADO || project.getStatus() == ProjectStatus.CONDICIONADO) {
-            project.setStatus(ProjectStatus.REVISION);
-        }
-        advanceProjectSemesterIfNeeded(project, newSemester);
-        projectRepository.save(project);
-
-        return ModuleMapper.projectModuleToProjectModuleDto(projectModule);
     }
 
-    private void advanceProjectSemesterIfNeeded(Project project, PresentationSemester candidate) {
-        if (PresentationSemesterService.isAfter(candidate.getSemester(), project.getPresentationSemester().getSemester())) {
-            project.setPresentationSemester(candidate);
+    /**
+     * Run daily, after the rollover. On a semester's preevaluation date, every project presenting
+     * in it that hasn't added a new module (Aspectos Generales doesn't count) while it still has
+     * NA modules to add becomes ATRASADO. Only on the date itself, so an ADMIN approving an
+     * ATRASADO project afterwards isn't overridden the next day.
+     */
+    @Transactional
+    public void markLateProjects() {
+        LocalDate today = LocalDate.now();
+
+        for (Project project : projectRepository.findByStatusNotIn(List.of(ProjectStatus.COMPLETADO, ProjectStatus.RECHAZADO, ProjectStatus.ATRASADO))) {
+            if (!today.equals(project.getPresentationSemester().getPreevaluationDate())) continue;
+
+            if (isMissingNewModule(project)) {
+                project.setStatus(ProjectStatus.ATRASADO);
+                projectRepository.save(project);
+            }
         }
+    }
+
+    /**
+     * Whether the project hasn't added a new module this semester (Aspectos Generales doesn't
+     * count) while it still has NA modules it could add.
+     */
+    private boolean isMissingNewModule(Project project) {
+        int semesterId = project.getPresentationSemester().getId();
+        int aspectosGeneralesId = moduleService.getAspectosGeneralesModule().getId();
+
+        boolean hasNewModule = project.getModules().stream()
+                .anyMatch(module -> module.getModule().getId() != aspectosGeneralesId
+                        && module.getCreatedSemester() != null
+                        && module.getCreatedSemester().getId() == semesterId);
+        boolean hasModulesLeft = project.getModules().stream()
+                .anyMatch(module -> module.getStatus() == ProjectModuleStatus.NA);
+
+        return !hasNewModule && hasModulesLeft;
     }
 
     @Transactional
@@ -466,6 +568,8 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
+        ensureCanBePreevaluated(project);
+
         Account evaluator = accountRepository.findById(evaluatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
 
@@ -488,6 +592,11 @@ public class ProjectService {
             if (projectModule == null) {
                 throw new ResourceNotFoundException("Module " + preevaluationDto.projectModuleId() + " not found for project " + projectId);
             }
+            // NA modules aren't part of the project; preevaluating one would approve a module
+            // the team never added. NP modules can be preevaluated again once the team fixes them.
+            if (projectModule.getStatus() == ProjectModuleStatus.NA) {
+                throw new BadRequestException("Module " + preevaluationDto.projectModuleId() + " isn't part of project " + projectId + " and can't be preevaluated");
+            }
 
             ProjectModulePreevaluation preevaluation = projectModulePreevaluationRepository
                     .findByProjectModuleIdAndEvaluatorId(projectModule.getId(), evaluatorId)
@@ -496,7 +605,7 @@ public class ProjectService {
             preevaluation.setProgress(preevaluationDto.progress());
             preevaluation.setEvaluator(evaluator);
             preevaluation.setProjectModule(projectModule);
-            preevaluation.setPresentationSemester(projectModule.getPresentationSemester());
+            preevaluation.setPresentationSemester(projectModule.getEvaluationSemester());
             projectModulePreevaluationRepository.save(preevaluation);
 
             // PRESENTE means the team showed adequate progress on this module - it's now ready
@@ -512,6 +621,11 @@ public class ProjectService {
     }
 
     private void recomputeProjectStatusAfterPreevaluation(Project project) {
+        // RECHAZADO is an ADMIN decision, nothing but an ADMIN changes it.
+        if (project.getStatus() == ProjectStatus.RECHAZADO) {
+            return;
+        }
+
         List<ProjectModule> evaluableModules = project.getModules().stream()
                 .filter(module -> module.getStatus() != ProjectModuleStatus.NA)
                 .collect(Collectors.toList());
@@ -525,6 +639,9 @@ public class ProjectService {
         boolean anyNotPresent = evaluableModules.stream()
                 .anyMatch(module -> module.getStatus() == ProjectModuleStatus.NP);
 
+        // COMPLETADO additionally requires every module to have been evaluated, which only
+        // happens in addProjectEvaluation - preevaluation alone can only get a project to
+        // APROVADO.
         project.setStatus(anyNotPresent ? ProjectStatus.CONDICIONADO : ProjectStatus.APROVADO);
         projectRepository.save(project);
     }
@@ -534,8 +651,26 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
+        ensureCanBePreevaluated(project);
+
         project.setStatus(ProjectStatus.NP);
         projectRepository.save(project);
+    }
+
+    private void ensureCanBePreevaluated(Project project) {
+        if (project.getStatus() == ProjectStatus.RECHAZADO) {
+            throw new ResourceNotAvailableException("Project " + project.getId() + " is RECHAZADO and can't be preevaluated");
+        }
+        if (project.getStatus() == ProjectStatus.ATRASADO) {
+            throw new ResourceNotAvailableException("Project " + project.getId() + " is ATRASADO, it has to add a new module before being preevaluated");
+        }
+
+        PresentationSemester semester = project.getPresentationSemester();
+        if (!presentationSemesterService.isPreevaluationOpen(semester)) {
+            throw new ResourceNotAvailableException("Project " + project.getId() + " can only be preevaluated between the "
+                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+                    + semester.getSemester() + " evaluation date");
+        }
     }
 
     public List<PreevaluationCommentDto> getPreevaluationComments(int projectId) {
@@ -610,22 +745,22 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
-        if (project.getStatus() != ProjectStatus.APROVADO) {
+        boolean isEvaluable = project.getStatus() == ProjectStatus.APROVADO
+                || project.getStatus() == ProjectStatus.COMPLETADO;
+        if (!isEvaluable) {
             throw new ResourceNotAvailableException("Project " + projectId + " must be APROVADO to be evaluated");
         }
 
-//        LocalDate presentationDate = project.getPresentationSemester().getDate();
-//        if (presentationDate == null || !presentationDate.equals(LocalDate.now())) {
-//            throw new ResourceNotAvailableException("Project " + projectId + " can only be evaluated on its presentation date");
-//        }
+        // ATRASADO projects are already rejected above, they aren't APROVADO.
+        if (enforceEvaluationDate) {
+            LocalDate evaluationDate = project.getPresentationSemester().getEvaluationDate();
+            if (evaluationDate == null || !evaluationDate.equals(LocalDate.now())) {
+                throw new ResourceNotAvailableException("Project " + projectId + " can only be evaluated on its evaluation date");
+            }
+        }
 
         Account evaluator = accountRepository.findById(evaluatorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Account " + evaluatorId + " not found"));
-
-        if (projectModuleEvaluationRepository.existsByEvaluatorIdAndProjectModule_Project_IdAndPresentationSemesterId(
-                evaluatorId, projectId, project.getPresentationSemester().getId())) {
-            throw new ResourceNotAvailableException("Account " + evaluatorId + " has already evaluated project " + projectId + " this semester");
-        }
 
         // Only modules that passed preevaluation (APROVADO) are required and counted in the
         // score; NA modules aren't being presented, and NP modules were dropped this semester.
@@ -660,9 +795,27 @@ public class ProjectService {
             }
         }
 
+        // Lazy reset: the first evaluation submitted in a new semester wipes the previous
+        // semester's evaluations and scores, so a project's score only ever covers the modules
+        // and evaluators of a single semester. Deferred until now (rather than done when a
+        // module is added) so adding and then removing a module doesn't destroy anything.
+        int currentSemesterId = project.getPresentationSemester().getId();
+        List<ProjectModuleEvaluation> existingEvaluations = projectModuleEvaluationRepository.findByProjectModule_Project_Id(projectId);
+        boolean hasPreviousSemesterEvaluations = existingEvaluations.stream()
+                .anyMatch(existing -> existing.getPresentationSemester() == null
+                        || existing.getPresentationSemester().getId() != currentSemesterId);
+        if (hasPreviousSemesterEvaluations) {
+            projectModuleEvaluationRepository.deleteAll(existingEvaluations);
+            project.getModules().forEach(module -> module.setScore(null));
+            projectModuleRepository.saveAll(project.getModules());
+            project.setScore(null);
+        }
+
         Map<Integer, ProjectModule> projectModuleById = evaluableModules.stream()
                 .collect(Collectors.toMap(ProjectModule::getId, projectModule -> projectModule));
 
+        // Re-submitting overwrites the evaluator's previous answers; each evaluator only ever
+        // has one current score per module question.
         for (CreateModuleEvaluationDto evaluationDto : evaluations) {
             ProjectModule projectModule = projectModuleById.get(evaluationDto.projectModuleId());
             ModuleQuestion moduleQuestion = projectModule.getModule().getQuestions().stream()
@@ -705,6 +858,16 @@ public class ProjectService {
                 .setScale(2, RoundingMode.HALF_UP);
 
         project.setScore(projectScore);
+
+        // COMPLETADO: every module the project ever selected is APROVADO and has now been
+        // evaluated (every APROVADO module just got a score above, so it's enough to check
+        // that none are left pending/NA/NP).
+        boolean everyModuleApprovedAndEvaluated = project.getModules().stream()
+                .allMatch(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null);
+        if (everyModuleApprovedAndEvaluated) {
+            project.setStatus(ProjectStatus.COMPLETADO);
+        }
+
         projectRepository.save(project);
     }
 

@@ -11,7 +11,8 @@ public class PresentationSemesterMapper {
         return new PresentationSemesterDto(
                 presentationSemester.getId(),
                 presentationSemester.getSemester(),
-                presentationSemester.getDate()
+                presentationSemester.getPreevaluationDate(),
+                presentationSemester.getEvaluationDate()
         );
     }
 

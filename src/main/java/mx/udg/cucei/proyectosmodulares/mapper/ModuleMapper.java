@@ -23,7 +23,7 @@ public class ModuleMapper {
                 projectModule.getId(),
                 projectModule.getModule().getName(),
                 projectModule.getStatus(),
-                projectModule.getPresentationSemester() != null ? projectModule.getPresentationSemester().getSemester() : null
+                projectModule.getEvaluationSemester() != null ? projectModule.getEvaluationSemester().getSemester() : null
         );
     }
 
