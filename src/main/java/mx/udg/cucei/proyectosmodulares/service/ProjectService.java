@@ -298,6 +298,9 @@ public class ProjectService {
         if (projectModule.getStatus() == ProjectModuleStatus.APROVADO) {
             throw new ResourceNotAvailableException("Module " + projectModuleId + " is APROVADO and can't be removed");
         }
+        if (projectModule.getStatus() == ProjectModuleStatus.NA) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is NA and isn't part of the project");
+        }
 
         projectModule.setStatus(ProjectModuleStatus.NA);
         projectModule.setCreatedSemester(null);
