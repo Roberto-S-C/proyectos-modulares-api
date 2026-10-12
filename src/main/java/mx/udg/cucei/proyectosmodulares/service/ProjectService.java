@@ -656,6 +656,13 @@ public class ProjectService {
 
         ensureCanBePreevaluated(project);
 
+        // Nothing was presented, so every module of the project (NA ones aren't part of it) is NP
+        List<ProjectModule> presentedModules = project.getModules().stream()
+                .filter(module -> module.getStatus() != ProjectModuleStatus.NA)
+                .collect(Collectors.toList());
+        presentedModules.forEach(module -> module.setStatus(ProjectModuleStatus.NP));
+        projectModuleRepository.saveAll(presentedModules);
+
         project.setStatus(ProjectStatus.NP);
         projectRepository.save(project);
     }
