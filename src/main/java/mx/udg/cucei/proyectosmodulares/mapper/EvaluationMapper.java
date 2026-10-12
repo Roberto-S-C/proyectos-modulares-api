@@ -14,16 +14,18 @@ public class EvaluationMapper {
         long conditioned = countFor(statusCounts, ProjectStatus.CONDICIONADO);
         long notPresent = countFor(statusCounts, ProjectStatus.NP);
         long completed = countFor(statusCounts, ProjectStatus.COMPLETADO);
+        long late = countFor(statusCounts, ProjectStatus.ATRASADO);
 
         return new EvaluationDashboardDto(
                 presentationSemester,
-                revision + approved + rejected + conditioned + notPresent + completed,
+                revision + approved + rejected + conditioned + notPresent + completed + late,
                 revision,
                 approved,
                 rejected,
                 conditioned,
                 notPresent,
-                completed
+                completed,
+                late
         );
     }
 
