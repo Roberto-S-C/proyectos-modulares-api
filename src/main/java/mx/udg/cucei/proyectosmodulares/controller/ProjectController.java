@@ -37,7 +37,13 @@ public class ProjectController {
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
     public ProjectDto updateProject(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @Valid @RequestBody UpdateProjectDto project) {
-        return projectService.updateProject(project, id, jwt.getSubject(), jwt.getClaim("role"));
+        return projectService.updateProject(project, id);
+    }
+
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProjectDto updateProjectStatus(@PathVariable int id, @Valid @RequestBody UpdateProjectStatusDto statusDto) {
+        return projectService.updateProjectStatus(id, statusDto);
     }
 
     @GetMapping("/{id}/members")

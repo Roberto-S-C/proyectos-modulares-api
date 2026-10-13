@@ -168,27 +168,12 @@ public class ProjectService {
     }
 
     @Transactional
-    public ProjectDto updateProject(UpdateProjectDto projectDto, int projectId, String userId, String userRole) {
+    public ProjectDto updateProject(UpdateProjectDto projectDto, int projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project" + projectId + " not found"));
 
         if (projectDto.getName() != null) project.setName(projectDto.getName());
         if (projectDto.getDescription() != null) project.setDescription(projectDto.getDescription());
-
-        if (projectDto.getStatus() != null) {
-            if (!userRole.equals("ADMIN")) throw new UnauthorizedException("Required ADMIN role for this action");
-            project.setStatus(projectDto.getStatus());
-
-            // An ADMIN approving the project overrides the preevaluation: everything still
-            // pending or not presented is approved along with it, unselected (NA) modules stay out.
-            if (projectDto.getStatus() == ProjectStatus.APROVADO) {
-                List<ProjectModule> pendingModules = project.getModules().stream()
-                        .filter(module -> module.getStatus() == ProjectModuleStatus.REVISION || module.getStatus() == ProjectModuleStatus.NP)
-                        .collect(Collectors.toList());
-                pendingModules.forEach(module -> module.setStatus(ProjectModuleStatus.APROVADO));
-                projectModuleRepository.saveAll(pendingModules);
-            }
-        }
 
         if (projectDto.getPresentationSemester() != null) {
             if (project.getStatus() != ProjectStatus.REVISION) throw new ResourceNotAvailableException("Presentation Semester can't be modified for this project");
@@ -202,6 +187,28 @@ public class ProjectService {
             PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.getPresentationSemester());
             project.setPresentationSemester(presentationSemester);
             project.setAdvisor(advisor);
+        }
+
+        projectRepository.save(project);
+        return ProjectMapper.projectToProjectDto(project);
+    }
+
+    /** ADMIN-only: sets the project status by hand, whatever its current status is. */
+    @Transactional
+    public ProjectDto updateProjectStatus(int projectId, UpdateProjectStatusDto statusDto) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        project.setStatus(statusDto.status());
+
+        // An ADMIN approving the project overrides the preevaluation: everything still
+        // pending or not presented is approved along with it, unselected (NA) modules stay out.
+        if (statusDto.status() == ProjectStatus.APROVADO) {
+            List<ProjectModule> pendingModules = project.getModules().stream()
+                    .filter(module -> module.getStatus() == ProjectModuleStatus.REVISION || module.getStatus() == ProjectModuleStatus.NP)
+                    .collect(Collectors.toList());
+            pendingModules.forEach(module -> module.setStatus(ProjectModuleStatus.APROVADO));
+            projectModuleRepository.saveAll(pendingModules);
         }
 
         projectRepository.save(project);
