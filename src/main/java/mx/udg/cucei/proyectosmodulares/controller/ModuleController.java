@@ -6,7 +6,9 @@ import mx.udg.cucei.proyectosmodulares.dto.CreateModuleDto;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionsDto;
 import mx.udg.cucei.proyectosmodulares.service.ModuleService;
+import mx.udg.cucei.proyectosmodulares.service.ProjectService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +23,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ModuleController {
     private final ModuleService moduleService;
+    // Deleting a module changes the status and score of the projects that had it
+    private final ProjectService projectService;
 
     @GetMapping
     public List<ModuleDto> getModules() {
@@ -31,6 +35,12 @@ public class ModuleController {
     @PreAuthorize("hasRole('ADMIN')")
     public ModuleQuestionsDto createModule(@Valid @RequestBody CreateModuleDto module) {
         return moduleService.createModule(module);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public void deleteModule(@PathVariable int id) {
+        projectService.deleteModule(id);
     }
 
     @GetMapping("/{id}/questions")

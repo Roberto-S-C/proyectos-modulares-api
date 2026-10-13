@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URL;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,6 +59,7 @@ public class ProjectService {
     private final ProjectModuleEvaluationRepository projectModuleEvaluationRepository;
     private final PreevaluationCommentRepository preevaluationCommentRepository;
     private final PresentationSemesterService presentationSemesterService;
+    private final ModuleQuestionRepository moduleQuestionRepository;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
 
@@ -147,8 +149,7 @@ public class ProjectService {
 
         // Every module exists on every project - the ones the student didn't pick for this
         // semester are still attached, just as NA, so a future semester can pick them up.
-        List<Module> allModules = new ArrayList<>();
-        moduleRepository.findAll().forEach(allModules::add);
+        List<Module> allModules = moduleRepository.findAllByDeletedAtIsNull();
 
         List<ProjectModule> projectModules = allModules.stream().map(module -> {
             ProjectModule projectModule = new ProjectModule();
@@ -314,6 +315,64 @@ public class ProjectService {
         projectModule.setEvaluationSemester(null);
         projectModuleRepository.save(projectModule);
 
+        updateStatusAfterModuleRemoval(project);
+    }
+
+    /**
+     * ADMIN-only: deletes a module from the catalog. COMPLETADO projects are final, so they keep
+     * the module with its preevaluations, evaluations and score. Every other project loses it
+     * (and its preevaluations/evaluations, through the FK cascade), whatever its status, which
+     * can leave some ATRASADO.
+     * <p>
+     * If the module was never preevaluated or evaluated in any project, it's deleted for real
+     * along with its questions. Otherwise it's retired (deleted_at), since COMPLETADO projects or
+     * their history may still point at it.
+     */
+    @Transactional
+    public void deleteModule(int moduleId) {
+        Module module = moduleRepository.findByIdAndDeletedAtIsNull(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found"));
+
+        if (module.getId() == moduleService.getAspectosGeneralesModule().getId()) {
+            throw new ResourceNotAvailableException("Module " + moduleId + " is required on every project and can't be deleted");
+        }
+
+        List<ProjectModule> projectModules = projectModuleRepository.findByModuleId(moduleId);
+        boolean wasPreevaluatedOrEvaluated = projectModulePreevaluationRepository.existsByProjectModule_Module_Id(moduleId)
+                || projectModuleEvaluationRepository.existsByProjectModule_Module_Id(moduleId)
+                || projectModules.stream().anyMatch(projectModule -> projectModule.getScore() != null);
+
+        List<ProjectModule> removedProjectModules = projectModules.stream()
+                .filter(projectModule -> !wasPreevaluatedOrEvaluated
+                        || projectModule.getProject().getStatus() != ProjectStatus.COMPLETADO)
+                .collect(Collectors.toList());
+
+        // Keyed by id: Project's Lombok hashCode walks its modules, which point back at it
+        Map<Integer, Project> affectedProjects = new HashMap<>();
+        removedProjectModules.forEach(projectModule -> {
+            Project project = projectModule.getProject();
+            project.getModules().removeIf(existing -> existing.getId() == projectModule.getId());
+            affectedProjects.put(project.getId(), project);
+        });
+        projectModuleRepository.deleteAll(removedProjectModules);
+
+        if (wasPreevaluatedOrEvaluated) {
+            module.setDeletedAt(LocalDateTime.now());
+            moduleRepository.save(module);
+        }
+        else {
+            moduleQuestionRepository.deleteAll(module.getQuestions());
+            moduleRepository.delete(module);
+        }
+
+        for (Project project : affectedProjects.values()) {
+            if (project.getStatus() == ProjectStatus.COMPLETADO) continue;
+            updateStatusAfterModuleRemoval(project);
+            updateScoreAfterModuleRemoval(project);
+        }
+    }
+
+    private void updateStatusAfterModuleRemoval(Project project) {
         // Removing the only new module of the semester would otherwise let the project be
         // approved without presenting anything new, so it falls behind instead.
         boolean canFallBehind = project.getStatus() != ProjectStatus.COMPLETADO && project.getStatus() != ProjectStatus.RECHAZADO;
@@ -324,6 +383,39 @@ public class ProjectService {
         }
 
         recomputeProjectStatusAfterPreevaluation(project);
+    }
+
+    /**
+     * The project score is the average of its scored APROVADO modules, so it's recalculated
+     * without the removed one. If what's left is every module approved and evaluated, the
+     * project is now COMPLETADO, the same rule addProjectEvaluation applies.
+     */
+    private void updateScoreAfterModuleRemoval(Project project) {
+        List<ProjectModule> scoredModules = project.getModules().stream()
+                .filter(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null)
+                .collect(Collectors.toList());
+
+        if (scoredModules.isEmpty()) {
+            project.setScore(null);
+        }
+        else {
+            BigDecimal averageModuleScore = scoredModules.stream()
+                    .map(ProjectModule::getScore)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .divide(BigDecimal.valueOf(scoredModules.size()), 10, RoundingMode.HALF_UP);
+            project.setScore(averageModuleScore
+                    .divide(MAX_MODULE_SCORE, 10, RoundingMode.HALF_UP)
+                    .multiply(SCORE_SCALE_FACTOR)
+                    .setScale(2, RoundingMode.HALF_UP));
+        }
+
+        boolean everyModuleApprovedAndEvaluated = !project.getModules().isEmpty() && project.getModules().stream()
+                .allMatch(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null);
+        if (everyModuleApprovedAndEvaluated && project.getStatus() != ProjectStatus.RECHAZADO) {
+            project.setStatus(ProjectStatus.COMPLETADO);
+        }
+
+        projectRepository.save(project);
     }
 
     /**

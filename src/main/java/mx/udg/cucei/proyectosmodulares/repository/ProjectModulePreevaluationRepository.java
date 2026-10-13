@@ -9,4 +9,6 @@ import java.util.Optional;
 @Repository
 public interface ProjectModulePreevaluationRepository extends CrudRepository<ProjectModulePreevaluation, Integer> {
     Optional<ProjectModulePreevaluation> findByProjectModuleIdAndEvaluatorId(int projectModuleId, String evaluatorId);
+
+    boolean existsByProjectModule_Module_Id(int moduleId);
 }

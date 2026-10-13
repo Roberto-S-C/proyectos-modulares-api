@@ -14,4 +14,6 @@ public interface ProjectModuleEvaluationRepository extends CrudRepository<Projec
     Optional<ProjectModuleEvaluation> findByEvaluatorIdAndProjectModuleIdAndModuleQuestionId(String evaluatorId, int projectModuleId, int moduleQuestionId);
 
     List<ProjectModuleEvaluation> findByProjectModule_Project_Id(int projectId);
+
+    boolean existsByProjectModule_Module_Id(int moduleId);
 }

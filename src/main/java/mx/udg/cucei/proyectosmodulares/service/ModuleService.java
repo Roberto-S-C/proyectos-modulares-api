@@ -30,12 +30,12 @@ public class ModuleService {
 
     public List<ModuleDto> getModules() {
         List<ModuleDto> modules = new ArrayList<>();
-        moduleRepository.findAll().forEach(module -> modules.add(ModuleMapper.moduleToModuleDto(module)));
+        moduleRepository.findAllByDeletedAtIsNull().forEach(module -> modules.add(ModuleMapper.moduleToModuleDto(module)));
         return modules;
     }
 
     public ModuleQuestionsDto getModuleQuestions(int id) {
-        Module module = moduleRepository.findById(id)
+        Module module = moduleRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Module " + id + " not found"));
 
         return ModuleMapper.moduleToModuleQuestionsDto(module);
@@ -47,7 +47,8 @@ public class ModuleService {
         if (name.isEmpty()) {
             throw new BadRequestException("The module name can't be blank");
         }
-        if (moduleRepository.existsByNameIgnoreCase(name)) {
+        // A retired module's name can be reused
+        if (moduleRepository.existsByNameIgnoreCaseAndDeletedAtIsNull(name)) {
             throw new ResourceNotAvailableException("Module " + name + " already exists");
         }
 
@@ -82,7 +83,9 @@ public class ModuleService {
 
     public boolean areModulesValid(List<Integer> modules) {
         List<Module> validModules = new ArrayList<Module>();
-        moduleRepository.findAllById(modules).forEach(module -> validModules.add(module));
+        moduleRepository.findAllById(modules).forEach(module -> {
+            if (module.getDeletedAt() == null) validModules.add(module);
+        });
 
         if (modules.size() == validModules.size()) return true;
         return false;
