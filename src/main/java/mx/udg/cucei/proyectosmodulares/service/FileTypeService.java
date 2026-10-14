@@ -10,9 +10,13 @@ import mx.udg.cucei.proyectosmodulares.exception.ResourceNotAvailableException;
 import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
 import mx.udg.cucei.proyectosmodulares.integration.fileStorage.S3Service;
 import mx.udg.cucei.proyectosmodulares.model.FileType;
+import mx.udg.cucei.proyectosmodulares.model.ProjectFile;
 import mx.udg.cucei.proyectosmodulares.repository.FileTypeRepository;
+import mx.udg.cucei.proyectosmodulares.repository.ProjectFileRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.net.URL;
 import java.nio.file.Paths;
@@ -27,6 +31,8 @@ import java.util.regex.Pattern;
 public class FileTypeService {
     public static final String COVER_FILE_TYPE_NAME = "Portada";
     public static final String IMAGE_FILE_FORMAT = "image/jpeg";
+    // Shared cover image every project starts with, it's never deleted from S3
+    public static final String DEFAULT_COVER_KEY = "default_project.jpg";
 
     // jpg and jpeg files are both reported as image/jpeg by pickers/browsers - there's no
     // separate "image/jpg" mime type - so this covers jpg, jpeg and png as requested.
@@ -40,6 +46,7 @@ public class FileTypeService {
 
     private final FileTypeRepository fileTypeRepository;
     private final ProjectFileService projectFileService;
+    private final ProjectFileRepository projectFileRepository;
     private final S3Service s3Service;
 
     public List<FileType> getFileTypes() {
@@ -82,6 +89,50 @@ public class FileTypeService {
         fileType.setName(name);
         fileType.setFormat(dto.format());
         return fileTypeRepository.save(fileType);
+    }
+
+    /**
+     * ADMIN-only: deletes a file type along with every project's file of that type (and their
+     * reviews, through the FK cascade), whatever the project's status. The template and the
+     * uploaded objects are removed from S3 once the deletion is committed, so a rollback never
+     * leaves rows pointing at missing objects.
+     */
+    @Transactional
+    public void deleteFileType(int id) {
+        FileType fileType = fileTypeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("File type " + id + " not found"));
+
+        // Every project's cover image comes from this file type
+        if (COVER_FILE_TYPE_NAME.equals(fileType.getName())) {
+            throw new ResourceNotAvailableException("The " + COVER_FILE_TYPE_NAME + " file type can't be deleted");
+        }
+
+        List<ProjectFile> projectFiles = projectFileRepository.findByFileTypeId(id);
+        List<String> keysToDelete = new ArrayList<>();
+        projectFiles.stream()
+                .map(ProjectFile::getUrl)
+                .filter(this::isStoredObjectKey)
+                .forEach(keysToDelete::add);
+        if (isStoredObjectKey(fileType.getUrl())) {
+            keysToDelete.add(fileType.getUrl());
+        }
+
+        projectFileRepository.deleteAll(projectFiles);
+        fileTypeRepository.delete(fileType);
+
+        if (!keysToDelete.isEmpty()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    s3Service.deleteObjects(keysToDelete);
+                }
+            });
+        }
+    }
+
+    // Missing files have an empty key, and the default cover is shared by every project
+    private boolean isStoredObjectKey(String key) {
+        return key != null && !key.isBlank() && !DEFAULT_COVER_KEY.equals(key);
     }
 
     /**

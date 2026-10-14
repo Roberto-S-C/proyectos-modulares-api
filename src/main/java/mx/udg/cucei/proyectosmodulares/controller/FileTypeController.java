@@ -8,6 +8,7 @@ import mx.udg.cucei.proyectosmodulares.dto.UpdateFileTypeDto;
 import mx.udg.cucei.proyectosmodulares.model.FileType;
 import mx.udg.cucei.proyectosmodulares.service.FileTypeService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +41,12 @@ public class FileTypeController {
     @PreAuthorize("hasRole('ADMIN')")
     public FileType updateFileType(@PathVariable int id, @Valid @RequestBody UpdateFileTypeDto fileType) {
         return fileTypesService.updateFileType(id, fileType);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public void deleteFileType(@PathVariable int id) {
+        fileTypesService.deleteFileType(id);
     }
 
     @PostMapping("/{id}/template-upload-url")
