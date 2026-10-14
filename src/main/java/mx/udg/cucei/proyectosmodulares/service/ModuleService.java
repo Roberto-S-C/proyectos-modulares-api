@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import mx.udg.cucei.proyectosmodulares.dto.CreateModuleDto;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleDto;
 import mx.udg.cucei.proyectosmodulares.dto.ModuleQuestionsDto;
+import mx.udg.cucei.proyectosmodulares.dto.SaveModuleQuestionDto;
 import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 import mx.udg.cucei.proyectosmodulares.exception.ResourceNotAvailableException;
 import mx.udg.cucei.proyectosmodulares.exception.ResourceNotFoundException;
@@ -79,6 +80,60 @@ public class ModuleService {
         module.setQuestions(moduleQuestions);
 
         return ModuleMapper.moduleToModuleQuestionsDto(module);
+    }
+
+    @Transactional
+    public ModuleQuestionsDto addModuleQuestion(int moduleId, SaveModuleQuestionDto questionDto) {
+        Module module = moduleRepository.findByIdAndDeletedAtIsNull(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found"));
+        String question = validateModuleQuestion(module, questionDto, null);
+
+        // Evaluators who already evaluated this semester have no score for it; the module score
+        // only averages the rows that exist until they evaluate again and answer it too.
+        ModuleQuestion moduleQuestion = new ModuleQuestion();
+        moduleQuestion.setQuestion(question);
+        moduleQuestion.setModule(module);
+        moduleQuestionRepository.save(moduleQuestion);
+        module.getQuestions().add(moduleQuestion);
+
+        return ModuleMapper.moduleToModuleQuestionsDto(module);
+    }
+
+    /**
+     * Only the wording changes, so it's allowed even if the question was already evaluated and
+     * no score is recalculated.
+     */
+    @Transactional
+    public ModuleQuestionsDto updateModuleQuestion(int moduleId, int questionId, SaveModuleQuestionDto questionDto) {
+        Module module = moduleRepository.findByIdAndDeletedAtIsNull(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found"));
+        ModuleQuestion moduleQuestion = module.getQuestions().stream()
+                .filter(existing -> existing.getId() == questionId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Question " + questionId + " not found for module " + moduleId));
+
+        moduleQuestion.setQuestion(validateModuleQuestion(module, questionDto, questionId));
+        moduleQuestionRepository.save(moduleQuestion);
+
+        return ModuleMapper.moduleToModuleQuestionsDto(module);
+    }
+
+    /**
+     * Returns the trimmed question. It can't repeat another active question of the module
+     * (ignoring case); excludedQuestionId is the question being edited, if any.
+     */
+    private String validateModuleQuestion(Module module, SaveModuleQuestionDto questionDto, Integer excludedQuestionId) {
+        String question = questionDto.question().trim();
+        if (question.isEmpty()) {
+            throw new BadRequestException("Module questions can't be blank");
+        }
+        boolean isRepeated = module.getQuestions().stream()
+                .filter(existing -> excludedQuestionId == null || existing.getId() != excludedQuestionId)
+                .anyMatch(existing -> existing.getQuestion().trim().equalsIgnoreCase(question));
+        if (isRepeated) {
+            throw new ResourceNotAvailableException("Question already exists in module " + module.getId());
+        }
+        return question;
     }
 
     public boolean areModulesValid(List<Integer> modules) {

@@ -361,15 +361,76 @@ public class ProjectService {
             moduleRepository.save(module);
         }
         else {
-            moduleQuestionRepository.deleteAll(module.getQuestions());
+            // Includes retired questions, which Module.questions leaves out
+            moduleQuestionRepository.deleteAll(moduleQuestionRepository.findByModuleId(moduleId));
             moduleRepository.delete(module);
         }
 
         for (Project project : affectedProjects.values()) {
             if (project.getStatus() == ProjectStatus.COMPLETADO) continue;
             updateStatusAfterModuleRemoval(project);
-            updateScoreAfterModuleRemoval(project);
+            recalculateProjectScore(project);
         }
+    }
+
+    /**
+     * ADMIN-only: deletes a question from a module. COMPLETADO projects are final, so they keep
+     * their evaluations of it and their scores. Every other project loses its evaluations of the
+     * question, and the affected module and project scores are recalculated from what's left.
+     * <p>
+     * If no evaluation of the question is left, it's deleted for real. Otherwise it's retired
+     * (deleted_at), so it's no longer shown or required but COMPLETADO evaluations keep it.
+     */
+    @Transactional
+    public void deleteModuleQuestion(int moduleId, int questionId) {
+        Module module = moduleRepository.findByIdAndDeletedAtIsNull(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + moduleId + " not found"));
+        ModuleQuestion moduleQuestion = module.getQuestions().stream()
+                .filter(existing -> existing.getId() == questionId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Question " + questionId + " not found for module " + moduleId));
+
+        // Evaluations need at least one question per module
+        if (module.getQuestions().size() <= 1) {
+            throw new ResourceNotAvailableException("Question " + questionId + " is the last question of module " + moduleId);
+        }
+
+        List<ProjectModuleEvaluation> evaluations = projectModuleEvaluationRepository.findByModuleQuestionId(questionId);
+        List<ProjectModuleEvaluation> removedEvaluations = evaluations.stream()
+                .filter(evaluation -> evaluation.getProjectModule().getProject().getStatus() != ProjectStatus.COMPLETADO)
+                .collect(Collectors.toList());
+
+        // Keyed by id: the entities' Lombok hashCode walks back and forth between them
+        Map<Integer, ProjectModule> affectedProjectModules = new HashMap<>();
+        removedEvaluations.forEach(evaluation ->
+                affectedProjectModules.put(evaluation.getProjectModule().getId(), evaluation.getProjectModule()));
+        projectModuleEvaluationRepository.deleteAll(removedEvaluations);
+
+        module.getQuestions().removeIf(existing -> existing.getId() == questionId);
+        if (removedEvaluations.size() < evaluations.size()) {
+            moduleQuestion.setDeletedAt(LocalDateTime.now());
+            moduleQuestionRepository.save(moduleQuestion);
+        }
+        else {
+            moduleQuestionRepository.delete(moduleQuestion);
+        }
+
+        // Same average addProjectEvaluation uses, over the evaluations that are left
+        Map<Integer, Project> affectedProjects = new HashMap<>();
+        for (ProjectModule projectModule : affectedProjectModules.values()) {
+            List<ProjectModuleEvaluation> remainingEvaluations = projectModuleEvaluationRepository.findByProjectModuleId(projectModule.getId());
+            projectModule.setScore(remainingEvaluations.isEmpty()
+                    ? null
+                    : BigDecimal.valueOf(remainingEvaluations.stream()
+                            .mapToInt(ProjectModuleEvaluation::getScore)
+                            .average()
+                            .orElse(0))
+                            .setScale(2, RoundingMode.HALF_UP));
+            projectModuleRepository.save(projectModule);
+            affectedProjects.put(projectModule.getProject().getId(), projectModule.getProject());
+        }
+
+        affectedProjects.values().forEach(this::recalculateProjectScore);
     }
 
     private void updateStatusAfterModuleRemoval(Project project) {
@@ -387,10 +448,10 @@ public class ProjectService {
 
     /**
      * The project score is the average of its scored APROVADO modules, so it's recalculated
-     * without the removed one. If what's left is every module approved and evaluated, the
+     * after a module is removed or a module score changes. If what's left is every module approved and evaluated, the
      * project is now COMPLETADO, the same rule addProjectEvaluation applies.
      */
-    private void updateScoreAfterModuleRemoval(Project project) {
+    private void recalculateProjectScore(Project project) {
         List<ProjectModule> scoredModules = project.getModules().stream()
                 .filter(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null)
                 .collect(Collectors.toList());

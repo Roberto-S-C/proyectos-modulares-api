@@ -86,17 +86,17 @@ public class ModuleMapper {
     }
 
     public static ProjectModuleEvaluationsDto projectModuleToProjectModuleEvaluationsDto(int projectId, ProjectModule projectModule, List<ProjectModuleEvaluation> evaluations) {
-        int questionCount = projectModule.getModule().getQuestions().size();
-
         Map<String, List<ProjectModuleEvaluation>> byEvaluatorId = evaluations.stream()
                 .collect(Collectors.groupingBy(evaluation -> evaluation.getEvaluator().getId()));
 
         List<EvaluationDto> evaluationDtos = byEvaluatorId.values().stream()
                 .map(evaluatorEvaluations -> {
                     Account evaluator = evaluatorEvaluations.get(0).getEvaluator();
+                    // Averaged over the questions the evaluator actually answered: questions can be
+                    // added or retired after an evaluation, so the module's current count may differ
                     int total = evaluatorEvaluations.stream().mapToInt(ProjectModuleEvaluation::getScore).sum();
                     BigDecimal score = BigDecimal.valueOf(total)
-                            .divide(BigDecimal.valueOf(questionCount), 2, RoundingMode.HALF_UP);
+                            .divide(BigDecimal.valueOf(evaluatorEvaluations.size()), 2, RoundingMode.HALF_UP);
                     return new EvaluationDto(evaluator.getId(), evaluator.getName() + " " + evaluator.getLastname(), score);
                 }).collect(Collectors.toList());
 
