@@ -40,6 +40,12 @@ public class ProjectController {
         return projectService.updateProject(project, id);
     }
 
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public void deleteProject(@PathVariable int id) {
+        projectService.deleteProject(id);
+    }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")
     public ProjectDto updateProjectStatus(@PathVariable int id, @Valid @RequestBody UpdateProjectStatusDto statusDto) {

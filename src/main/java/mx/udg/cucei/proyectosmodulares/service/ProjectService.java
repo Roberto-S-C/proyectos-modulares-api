@@ -21,6 +21,8 @@ import mx.udg.cucei.proyectosmodulares.repository.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -316,6 +318,34 @@ public class ProjectService {
         projectModuleRepository.save(projectModule);
 
         updateStatusAfterModuleRemoval(project);
+    }
+
+    /**
+     * ADMIN-only: deletes a RECHAZADO project. The database cascades take its members,
+     * evaluators, files (and reviews), modules (and preevaluations/evaluations) and preevaluation
+     * comments with it; no account is deleted. Its S3 directory is removed once the deletion is
+     * committed, so a rollback never leaves rows pointing at missing objects.
+     */
+    @Transactional
+    public void deleteProject(int projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        if (project.getStatus() != ProjectStatus.RECHAZADO) {
+            throw new ResourceNotAvailableException("Only RECHAZADO projects can be deleted");
+        }
+
+        projectRepository.delete(project);
+
+        // Every upload of the project (files and images) lives under this prefix; the shared
+        // default cover is outside it
+        String projectDirectory = "projects/" + projectId + "/";
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                s3Service.deleteObjectsWithPrefix(projectDirectory);
+            }
+        });
     }
 
     /**

@@ -10,6 +10,7 @@ import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -18,6 +19,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 import java.net.URL;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -73,6 +75,27 @@ public class S3Service {
      * Best-effort bulk delete, same as deleteObject: failures are only logged, leaving the
      * objects orphaned for later cleanup.
      */
+    /**
+     * Best-effort delete of every object under a "directory". The prefix should end with "/", or
+     * "projects/1" would also match "projects/12/...".
+     */
+    public void deleteObjectsWithPrefix(String prefix) {
+        List<String> keyNames = new ArrayList<>();
+        try {
+            s3Client.listObjectsV2Paginator(ListObjectsV2Request.builder()
+                            .bucket(bucketName)
+                            .prefix(prefix)
+                            .build())
+                    .contents()
+                    .forEach(object -> keyNames.add(object.key()));
+        }
+        catch (SdkException e) {
+            log.warn("Unable to list S3 objects under '{}': {}", prefix, e.getMessage());
+            return;
+        }
+        deleteObjects(keyNames);
+    }
+
     public void deleteObjects(List<String> keyNames) {
         for (int start = 0; start < keyNames.size(); start += MAX_KEYS_PER_DELETE) {
             List<ObjectIdentifier> objects = keyNames.subList(start, Math.min(start + MAX_KEYS_PER_DELETE, keyNames.size())).stream()
