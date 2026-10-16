@@ -19,6 +19,7 @@ import mx.udg.cucei.proyectosmodulares.model.*;
 import mx.udg.cucei.proyectosmodulares.model.Module;
 import mx.udg.cucei.proyectosmodulares.repository.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -321,10 +322,7 @@ public class ProjectService {
     }
 
     /**
-     * ADMIN-only: deletes a RECHAZADO project. The database cascades take its members,
-     * evaluators, files (and reviews), modules (and preevaluations/evaluations) and preevaluation
-     * comments with it; no account is deleted. Its S3 directory is removed once the deletion is
-     * committed, so a rollback never leaves rows pointing at missing objects.
+     * ADMIN-only: deletes a RECHAZADO project, see deleteProjectAndFiles.
      */
     @Transactional
     public void deleteProject(int projectId) {
@@ -335,6 +333,56 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Only RECHAZADO projects can be deleted");
         }
 
+        deleteProjectAndFiles(project);
+    }
+
+    /**
+     * The project's advisor or one of its members leaves it; COMPLETADO projects can't be left.
+     * <p>
+     * When the advisor leaves, the project loses its advisor and becomes RECHAZADO. When the last
+     * member leaves, the project is deleted (same as deleteProject). Either way the account is
+     * kept, and a member is free to join or create another project.
+     */
+    @Transactional
+    public void leaveProject(int projectId, String accountId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        if (project.getStatus() == ProjectStatus.COMPLETADO) {
+            throw new ResourceNotAvailableException("COMPLETADO projects can't be left");
+        }
+
+        if (project.getAdvisor() != null && project.getAdvisor().getId().equals(accountId)) {
+            project.setAdvisor(null);
+            project.setStatus(ProjectStatus.RECHAZADO);
+            projectRepository.save(project);
+            return;
+        }
+
+        ProjectMember membership = project.getMembers().stream()
+                .filter(member -> member.getMember().getId().equals(accountId))
+                .findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Account " + accountId + " isn't part of project " + projectId));
+
+        // The loaded account still points at the membership; without unlinking it the flush fails
+        // with a TransientPropertyValueException
+        membership.getMember().setProjectMembership(null);
+        project.getMembers().removeIf(member -> member.getId() == membership.getId());
+        projectMemberRepository.delete(membership);
+
+        if (project.getMembers().isEmpty()) {
+            deleteProjectAndFiles(project);
+        }
+    }
+
+    /**
+     * The FK cascades take the project's members, evaluators, files (and reviews), modules (and
+     * preevaluations/evaluations) and preevaluation comments with it; no account is deleted. Its
+     * S3 directory is removed once the deletion is committed, so a rollback never leaves rows
+     * pointing at missing objects.
+     */
+    private void deleteProjectAndFiles(Project project) {
+        int projectId = project.getId();
         projectRepository.delete(project);
 
         // Every upload of the project (files and images) lives under this prefix; the shared

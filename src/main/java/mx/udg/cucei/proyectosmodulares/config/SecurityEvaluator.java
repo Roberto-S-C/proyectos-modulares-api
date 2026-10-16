@@ -26,7 +26,8 @@ public class SecurityEvaluator {
     public boolean isProjectAdvisor(String userId, int projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " doesn't exist"));
-        return project.getAdvisor().getId().equals(userId);
+        // A project's advisor is removed when they leave it
+        return project.getAdvisor() != null && project.getAdvisor().getId().equals(userId);
     }
 
     public boolean isProjectEvaluator(String userId, int projectId) {

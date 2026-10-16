@@ -46,6 +46,13 @@ public class ProjectController {
         projectService.deleteProject(id);
     }
 
+    // The caller leaves the project, whether they're its advisor or one of its members
+    @DeleteMapping("/{id}/members/me")
+    @PreAuthorize("@securityEvaluator.isProjectMember(#jwt.subject, #id) or @securityEvaluator.isProjectAdvisor(#jwt.subject, #id)")
+    public void leaveProject(@AuthenticationPrincipal Jwt jwt, @PathVariable int id) {
+        projectService.leaveProject(id, jwt.getSubject());
+    }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")
     public ProjectDto updateProjectStatus(@PathVariable int id, @Valid @RequestBody UpdateProjectStatusDto statusDto) {

@@ -51,7 +51,8 @@ public class ProjectMapper {
     }
 
     public static ProjectMembersDto projectToProjectMembersDto(Project project) {
-        AccountDto advisor = AccountMapper.accountToAccountDto(project.getAdvisor());
+        // null once the advisor left the project
+        AccountDto advisor = project.getAdvisor() == null ? null : AccountMapper.accountToAccountDto(project.getAdvisor());
         List<AccountDto> members = AccountMapper.projectMembersToAccountDto(project.getMembers());
 
 
