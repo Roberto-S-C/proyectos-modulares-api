@@ -22,6 +22,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AccountService {
     private final AccountRepository accountRepository;
+    private final NotificationService notificationService;
 
     public AccountDetailsDto getAccountDetails(String id) {
         Account account = accountRepository.findById(id)
@@ -63,8 +64,14 @@ public class AccountService {
             throw new ResourceNotAvailableException("Account " + id + " is linked to a project and its role can't be changed");
         }
 
+        String previousRole = account.getRole();
         account.setRole(roleDto.role());
         accountRepository.save(account);
+
+        if (!roleDto.role().equals(previousRole)) {
+            notificationService.notifyAccounts(List.of(account), "Rol actualizado",
+                    "Tu rol cambió de " + previousRole + " a " + roleDto.role() + ".");
+        }
 
         return AccountMapper.accountToAccountDetailsDto(account);
     }

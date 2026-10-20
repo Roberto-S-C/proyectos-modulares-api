@@ -65,6 +65,7 @@ public class ProjectService {
     private final ModuleQuestionRepository moduleQuestionRepository;
     private final S3Service s3Service;
     private final CloudFrontService cloudFrontService;
+    private final NotificationService notificationService;
 
     // Evaluation is only allowed on the semester's evaluation_date; off while testing.
     @Value("${app.evaluation.enforce-date:false}")
@@ -166,6 +167,8 @@ public class ProjectService {
         }).collect(Collectors.toList());
         projectModuleRepository.saveAll(projectModules);
 
+        notifyAdvisorAssigned(newProject, advisor);
+
         return ProjectMapper.projectToProjectDto(
                 projectRepository.findById(newProject.getId()).orElseThrow(() -> new ResourceNotFoundException("Unable to create project"))
         );
@@ -190,7 +193,9 @@ public class ProjectService {
 
             PresentationSemester presentationSemester = presentationSemesterService.findOrCreateBySemester(projectDto.getPresentationSemester());
             project.setPresentationSemester(presentationSemester);
+            boolean isNewAdvisor = project.getAdvisor() == null || !project.getAdvisor().getId().equals(advisor.getId());
             project.setAdvisor(advisor);
+            if (isNewAdvisor) notifyAdvisorAssigned(project, advisor);
         }
 
         projectRepository.save(project);
@@ -203,7 +208,7 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
 
-        project.setStatus(statusDto.status());
+        changeStatus(project, statusDto.status());
 
         // An ADMIN approving the project overrides the preevaluation: everything still
         // pending or not presented is approved along with it, unselected (NA) modules stay out.
@@ -287,7 +292,7 @@ public class ProjectService {
         // The new module has to be preevaluated, so the project goes back to REVISION whatever
         // it was (APROVADO, ATRASADO, CONDICIONADO, NP); recomputeProjectStatusAfterPreevaluation
         // takes it from there once every REVISION module is preevaluated.
-        project.setStatus(ProjectStatus.REVISION);
+        changeStatus(project, ProjectStatus.REVISION);
         projectRepository.save(project);
 
         return ModuleMapper.projectModuleToProjectModuleDto(projectModule);
@@ -353,8 +358,9 @@ public class ProjectService {
         }
 
         if (project.getAdvisor() != null && project.getAdvisor().getId().equals(accountId)) {
+            // Before unlinking the advisor, so they're notified too
+            changeStatus(project, ProjectStatus.RECHAZADO);
             project.setAdvisor(null);
-            project.setStatus(ProjectStatus.RECHAZADO);
             projectRepository.save(project);
             return;
         }
@@ -516,7 +522,7 @@ public class ProjectService {
         // approved without presenting anything new, so it falls behind instead.
         boolean canFallBehind = project.getStatus() != ProjectStatus.COMPLETADO && project.getStatus() != ProjectStatus.RECHAZADO;
         if (canFallBehind && isMissingNewModule(project)) {
-            project.setStatus(ProjectStatus.ATRASADO);
+            changeStatus(project, ProjectStatus.ATRASADO);
             projectRepository.save(project);
             return;
         }
@@ -551,7 +557,7 @@ public class ProjectService {
         boolean everyModuleApprovedAndEvaluated = !project.getModules().isEmpty() && project.getModules().stream()
                 .allMatch(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null);
         if (everyModuleApprovedAndEvaluated && project.getStatus() != ProjectStatus.RECHAZADO) {
-            project.setStatus(ProjectStatus.COMPLETADO);
+            changeStatus(project, ProjectStatus.COMPLETADO);
         }
 
         projectRepository.save(project);
@@ -572,7 +578,7 @@ public class ProjectService {
                         .findOrCreateBySemester(PresentationSemesterService.getNextSemester(project.getPresentationSemester().getSemester()));
 
                 project.setPresentationSemester(nextSemester);
-                project.setStatus(ProjectStatus.REVISION);
+                changeStatus(project, ProjectStatus.REVISION);
 
                 List<ProjectModule> presentedModules = project.getModules().stream()
                         .filter(module -> module.getStatus() != ProjectModuleStatus.NA)
@@ -603,7 +609,7 @@ public class ProjectService {
             if (!today.equals(project.getPresentationSemester().getPreevaluationDate())) continue;
 
             if (isMissingNewModule(project)) {
-                project.setStatus(ProjectStatus.ATRASADO);
+                changeStatus(project, ProjectStatus.ATRASADO);
                 projectRepository.save(project);
             }
         }
@@ -650,6 +656,9 @@ public class ProjectService {
         projectMembers.add(newMembership);
         project.setMembers(projectMembers);
         projectRepository.save(project);
+
+        notificationService.notifyAccounts(projectMembersAndAdvisor(project), "Nuevo miembro",
+                fullName(newMember) + " se unió al proyecto \"" + project.getName() + "\".");
 
         return ProjectMapper.projectToProjectMembersDto(project);
     }
@@ -883,7 +892,7 @@ public class ProjectService {
         // COMPLETADO additionally requires every module to have been evaluated, which only
         // happens in addProjectEvaluation - preevaluation alone can only get a project to
         // APROVADO.
-        project.setStatus(anyNotPresent ? ProjectStatus.CONDICIONADO : ProjectStatus.APROVADO);
+        changeStatus(project, anyNotPresent ? ProjectStatus.CONDICIONADO : ProjectStatus.APROVADO);
         projectRepository.save(project);
     }
 
@@ -901,7 +910,7 @@ public class ProjectService {
         presentedModules.forEach(module -> module.setStatus(ProjectModuleStatus.NP));
         projectModuleRepository.saveAll(presentedModules);
 
-        project.setStatus(ProjectStatus.NP);
+        changeStatus(project, ProjectStatus.NP);
         projectRepository.save(project);
     }
 
@@ -1112,13 +1121,20 @@ public class ProjectService {
         // that none are left pending/NA/NP).
         boolean everyModuleApprovedAndEvaluated = project.getModules().stream()
                 .allMatch(module -> module.getStatus() == ProjectModuleStatus.APROVADO && module.getScore() != null);
+        boolean becameCompleted = everyModuleApprovedAndEvaluated && project.getStatus() != ProjectStatus.COMPLETADO;
+        // Not changeStatus: becoming COMPLETADO is part of the evaluation notification below
         if (everyModuleApprovedAndEvaluated) {
             project.setStatus(ProjectStatus.COMPLETADO);
         }
 
         projectRepository.save(project);
+
+        notificationService.notifyAccounts(projectMembers(project), "Proyecto evaluado",
+                "El proyecto \"" + project.getName() + "\" fue evaluado. Calificación: " + projectScore + "."
+                        + (becameCompleted ? " Ahora está COMPLETADO." : ""));
     }
 
+    @Transactional
     public FileReviewDto createProjectFileReview(int projectId, int fileId, String accountId, CreateFileReviewDto fileReviewDto) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
@@ -1143,7 +1159,44 @@ public class ProjectService {
             projectFileRepository.save(file);
         }
 
+        notificationService.notifyAccounts(projectMembers(project), "Archivo revisado",
+                "El archivo \"" + file.getFileType().getName() + "\" del proyecto \"" + project.getName()
+                        + "\" fue revisado: " + fileReviewDto.status() + ".");
+
         return FileReviewMapper.fileReviewToFileReviewDto(fileReview);
+    }
+
+    /** Sets the project status and, if it actually changed, notifies its members and advisor. */
+    private void changeStatus(Project project, ProjectStatus newStatus) {
+        ProjectStatus previousStatus = project.getStatus();
+        project.setStatus(newStatus);
+        if (previousStatus == newStatus) return;
+
+        notificationService.notifyAccounts(projectMembersAndAdvisor(project), "Estatus del proyecto actualizado",
+                "El proyecto \"" + project.getName() + "\" cambió de " + previousStatus + " a " + newStatus + ".");
+    }
+
+    private void notifyAdvisorAssigned(Project project, Account advisor) {
+        notificationService.notifyAccounts(List.of(advisor), "Asignado como asesor",
+                "Fuiste asignado como asesor del proyecto \"" + project.getName() + "\".");
+    }
+
+    private static List<Account> projectMembers(Project project) {
+        if (project.getMembers() == null) return new ArrayList<>();
+        return project.getMembers().stream()
+                .map(ProjectMember::getMember)
+                .collect(Collectors.toList());
+    }
+
+    private static List<Account> projectMembersAndAdvisor(Project project) {
+        List<Account> accounts = projectMembers(project);
+        if (project.getAdvisor() != null) accounts.add(project.getAdvisor());
+        return accounts;
+    }
+
+    private static String fullName(Account account) {
+        String lastname = account.getLastname() == null ? "" : " " + account.getLastname();
+        return (account.getName() == null ? "" : account.getName()) + lastname;
     }
 
     public static boolean isPresentationSemesterValid(String presentationSemester) {

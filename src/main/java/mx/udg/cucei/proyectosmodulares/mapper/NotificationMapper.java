@@ -27,7 +27,11 @@ public class NotificationMapper {
         );
     }
 
+    // System notifications have no sender
+    private static final String SYSTEM_SENDER_NAME = "Proyectos Modulares CUCEI";
+
     private static String fullName(Account account) {
+        if (account == null) return SYSTEM_SENDER_NAME;
         String lastname = account.getLastname() == null ? "" : " " + account.getLastname();
         return (account.getName() == null ? "" : account.getName()) + lastname;
     }

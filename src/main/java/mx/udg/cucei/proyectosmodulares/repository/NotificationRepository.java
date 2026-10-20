@@ -8,5 +8,6 @@ import java.util.List;
 
 @Repository
 public interface NotificationRepository extends CrudRepository<Notification, Integer> {
-    List<Notification> findAllByOrderByCreatedAtDesc();
+    // Leaves out system notifications, which have no sender
+    List<Notification> findBySenderIsNotNullOrderByCreatedAtDesc();
 }

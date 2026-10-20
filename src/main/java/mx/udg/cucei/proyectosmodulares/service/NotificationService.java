@@ -30,6 +30,9 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
+    // notifications.content is VARCHAR(500)
+    private static final int MAX_CONTENT_LENGTH = 500;
+
     private final NotificationRepository notificationRepository;
     private final NotificationReceiverRepository notificationReceiverRepository;
     private final AccountRepository accountRepository;
@@ -40,7 +43,7 @@ public class NotificationService {
     // ADMIN-only: every notification sent (only ADMINs can send), newest first
     @Transactional(readOnly = true)
     public List<SentNotificationDto> getSentNotifications() {
-        return notificationRepository.findAllByOrderByCreatedAtDesc().stream()
+        return notificationRepository.findBySenderIsNotNullOrderByCreatedAtDesc().stream()
                 .map(notification -> NotificationMapper.notificationToSentNotificationDto(
                         notification,
                         notification.getReceivers() == null ? 0 : notification.getReceivers().size()))
@@ -111,13 +114,35 @@ public class NotificationService {
             throw new ResourceNotAvailableException("There are no accounts to notify");
         }
 
+        Notification notification = createAndPush(sender, notificationDto.title().trim(), notificationDto.content().trim(), receivers.values());
+        return NotificationMapper.notificationToSentNotificationDto(notification, receivers.size());
+    }
+
+    /**
+     * A system notification (no sender) about a project or account event, sent to each account
+     * once. Joins the caller's transaction, so the push only goes out if the event is committed.
+     */
+    @Transactional
+    public void notifyAccounts(Collection<Account> accounts, String title, String content) {
+        Map<String, Account> receivers = new LinkedHashMap<>();
+        accounts.stream()
+                .filter(Objects::nonNull)
+                .forEach(account -> receivers.put(account.getId(), account));
+        if (receivers.isEmpty()) return;
+
+        String trimmedContent = content.length() > MAX_CONTENT_LENGTH ? content.substring(0, MAX_CONTENT_LENGTH) : content;
+        createAndPush(null, title, trimmedContent, receivers.values());
+    }
+
+    // Saves the notification and its receiver rows, and pushes it to their devices after the commit
+    private Notification createAndPush(Account sender, String title, String content, Collection<Account> receivers) {
         Notification notification = new Notification();
-        notification.setTitle(notificationDto.title().trim());
-        notification.setContent(notificationDto.content().trim());
+        notification.setTitle(title);
+        notification.setContent(content);
         notification.setSender(sender);
         notificationRepository.save(notification);
 
-        List<NotificationReceiver> receiverRows = receivers.values().stream().map(account -> {
+        List<NotificationReceiver> receiverRows = receivers.stream().map(account -> {
             NotificationReceiver receiver = new NotificationReceiver();
             receiver.setNotification(notification);
             receiver.setReceiver(account);
@@ -125,7 +150,8 @@ public class NotificationService {
         }).toList();
         notificationReceiverRepository.saveAll(receiverRows);
 
-        List<String> tokens = pushTokenRepository.findByAccountIdIn(receivers.keySet()).stream()
+        List<String> receiverIds = receivers.stream().map(Account::getId).toList();
+        List<String> tokens = pushTokenRepository.findByAccountIdIn(receiverIds).stream()
                 .map(PushToken::getToken)
                 .toList();
         // After the commit, so a rollback never pushes a notification that doesn't exist
@@ -137,6 +163,6 @@ public class NotificationService {
             }
         });
 
-        return NotificationMapper.notificationToSentNotificationDto(notification, receiverRows.size());
+        return notification;
     }
 }
