@@ -100,9 +100,14 @@ public class ProjectController {
     }
 
     @DeleteMapping("/{id}/modules/{projectModuleId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityEvaluator.isProjectMember(#jwt.subject, #id)")
     public void removeProjectModule(@AuthenticationPrincipal Jwt jwt, @PathVariable int id, @PathVariable int projectModuleId) {
-        projectService.removeProjectModule(id, projectModuleId);
+        if ("ADMIN".equals(jwt.getClaimAsString("role"))) {
+            projectService.removeProjectModule(id, projectModuleId);
+        }
+        else {
+            projectService.removeMemberProjectModule(id, projectModuleId);
+        }
     }
 
     @GetMapping("/{id}/modules/preevaluations")

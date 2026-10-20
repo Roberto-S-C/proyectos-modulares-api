@@ -71,6 +71,11 @@ public class ProjectService {
     @Value("${app.evaluation.enforce-date:false}")
     private boolean enforceEvaluationDate;
 
+    // Preevaluation is only allowed between the previous semester's rollover and the day before
+    // the evaluation date; off on stage while testing.
+    @Value("${app.preevaluation.enforce-date:true}")
+    private boolean enforcePreevaluationDate;
+
     public List<ProjectDto> getAllProjects() {
         List<ProjectDto> projects = new ArrayList<ProjectDto>();
         projectRepository.findAll().forEach(project -> {
@@ -240,8 +245,7 @@ public class ProjectService {
 
         PresentationSemester semester = project.getPresentationSemester();
         if (!presentationSemesterService.isModuleRegistrationOpen(semester)) {
-            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added between the "
-                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added before the "
                     + semester.getSemester() + " preevaluation date");
         }
 
@@ -264,8 +268,7 @@ public class ProjectService {
 
         PresentationSemester semester = project.getPresentationSemester();
         if (!presentationSemesterService.isAdminModuleRegistrationOpen(semester)) {
-            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added between the "
-                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be added before the "
                     + semester.getSemester() + " evaluation date");
         }
 
@@ -318,6 +321,51 @@ public class ProjectService {
             throw new ResourceNotAvailableException("Module " + projectModuleId + " is NA and isn't part of the project");
         }
 
+        unscheduleModule(project, projectModule);
+    }
+
+    /**
+     * Project members can only take back a module they added this semester, while it's still
+     * REVISION and within the same window (and project statuses) as adding one. Modules carried
+     * over from previous semesters and NP modules are left to an ADMIN.
+     */
+    @Transactional
+    public void removeMemberProjectModule(int projectId, int projectModuleId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project " + projectId + " not found"));
+
+        boolean canRemoveModules = project.getStatus() == ProjectStatus.REVISION
+                || project.getStatus() == ProjectStatus.APROVADO
+                || project.getStatus() == ProjectStatus.ATRASADO;
+        if (!canRemoveModules) {
+            throw new ResourceNotAvailableException("Project " + projectId + " must be REVISION, APROVADO or ATRASADO to have modules removed");
+        }
+
+        PresentationSemester semester = project.getPresentationSemester();
+        if (!presentationSemesterService.isModuleRegistrationOpen(semester)) {
+            throw new ResourceNotAvailableException("Modules for " + semester.getSemester() + " can only be removed before the "
+                    + semester.getSemester() + " preevaluation date");
+        }
+
+        ProjectModule projectModule = project.getModules().stream()
+                .filter(module -> module.getId() == projectModuleId)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Module " + projectModuleId + " not found for project " + projectId));
+
+        if (projectModule.getModule().getId() == moduleService.getAspectosGeneralesModule().getId()) {
+            throw new ResourceNotAvailableException("Module " + projectModuleId + " is required and can't be removed");
+        }
+        boolean addedThisSemester = projectModule.getCreatedSemester() != null
+                && projectModule.getCreatedSemester().getId() == semester.getId();
+        if (projectModule.getStatus() != ProjectModuleStatus.REVISION || !addedThisSemester) {
+            throw new ResourceNotAvailableException("Only REVISION modules added this semester can be removed by project members");
+        }
+
+        unscheduleModule(project, projectModule);
+    }
+
+    /** Sends a module back to the pool (-> NA) and updates the project status. */
+    private void unscheduleModule(Project project, ProjectModule projectModule) {
         projectModule.setStatus(ProjectModuleStatus.NA);
         projectModule.setCreatedSemester(null);
         projectModule.setEvaluationSemester(null);
@@ -915,6 +963,10 @@ public class ProjectService {
     }
 
     private void ensureCanBePreevaluated(Project project) {
+        // COMPLETADO is final: a preevaluation (or absence) would send it back to APROVADO/NP
+        if (project.getStatus() == ProjectStatus.COMPLETADO) {
+            throw new ResourceNotAvailableException("Project " + project.getId() + " is COMPLETADO and can't be preevaluated");
+        }
         if (project.getStatus() == ProjectStatus.RECHAZADO) {
             throw new ResourceNotAvailableException("Project " + project.getId() + " is RECHAZADO and can't be preevaluated");
         }
@@ -923,9 +975,9 @@ public class ProjectService {
         }
 
         PresentationSemester semester = project.getPresentationSemester();
-        if (!presentationSemesterService.isPreevaluationOpen(semester)) {
+        if (enforcePreevaluationDate && !presentationSemesterService.isPreevaluationOpen(semester)) {
             throw new ResourceNotAvailableException("Project " + project.getId() + " can only be preevaluated between the "
-                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the "
+                    + PresentationSemesterService.getPreviousSemester(semester.getSemester()) + " rollover and the day before the "
                     + semester.getSemester() + " evaluation date");
         }
     }

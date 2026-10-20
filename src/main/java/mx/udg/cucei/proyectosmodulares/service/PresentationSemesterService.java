@@ -158,37 +158,36 @@ public class PresentationSemesterService {
     }
 
     /**
-     * Members can add modules to a project presenting in `semester` from the previous semester's
-     * rollover until the day before its preevaluation date. Without a preevaluation date the
-     * window doesn't close.
+     * Members can add modules to a project presenting in `semester` until the day before its
+     * preevaluation date. There's no opening date: a project registered ahead for an upcoming
+     * semester (e.g. 2027A while 2026B is in progress) can add modules right away, they're still
+     * new modules of that semester. Without a preevaluation date the window doesn't close.
      */
     public boolean isModuleRegistrationOpen(PresentationSemester semester) {
-        boolean preevaluationStarted = semester.getPreevaluationDate() != null
-                && !LocalDate.now().isBefore(semester.getPreevaluationDate());
-        return hasPreviousSemesterRolledOver(semester) && !preevaluationStarted;
+        return semester.getPreevaluationDate() == null
+                || LocalDate.now().isBefore(semester.getPreevaluationDate());
     }
 
     /**
      * ADMINs can keep adding modules after the preevaluation date, until the day before the
      * evaluation date, so projects that fell behind (ATRASADO, CONDICIONADO, NP) can get back
-     * on track.
+     * on track. No opening date either, like isModuleRegistrationOpen.
      */
     public boolean isAdminModuleRegistrationOpen(PresentationSemester semester) {
-        boolean evaluationStarted = semester.getEvaluationDate() != null
-                && !LocalDate.now().isBefore(semester.getEvaluationDate());
-        return hasPreviousSemesterRolledOver(semester) && !evaluationStarted;
+        return semester.getEvaluationDate() == null
+                || LocalDate.now().isBefore(semester.getEvaluationDate());
     }
 
     /**
      * A project presenting in `semester` can be preevaluated from the previous semester's
-     * rollover up to and including its evaluation date. The preevaluation date is the expected
+     * rollover until the day before its evaluation date. The preevaluation date is the expected
      * day; after it, preevaluating is how late projects get back on track. Without an
      * evaluation date the window doesn't close.
      */
     public boolean isPreevaluationOpen(PresentationSemester semester) {
-        boolean evaluationPassed = semester.getEvaluationDate() != null
-                && semester.getEvaluationDate().isBefore(LocalDate.now());
-        return hasPreviousSemesterRolledOver(semester) && !evaluationPassed;
+        boolean evaluationStarted = semester.getEvaluationDate() != null
+                && !LocalDate.now().isBefore(semester.getEvaluationDate());
+        return hasPreviousSemesterRolledOver(semester) && !evaluationStarted;
     }
 
     /** "2027A" -> "2026B", "2026B" -> "2026A". */
