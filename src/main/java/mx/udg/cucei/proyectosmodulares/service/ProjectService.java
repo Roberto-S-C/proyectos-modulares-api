@@ -22,6 +22,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -45,6 +48,7 @@ public class ProjectService {
     // Project score = average module score (1-5), rescaled to 0-100.
     private static final BigDecimal MAX_MODULE_SCORE = BigDecimal.valueOf(5);
     private static final BigDecimal SCORE_SCALE_FACTOR = BigDecimal.valueOf(100);
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final ProjectRepository projectRepository;
     private final AccountRepository accountRepository;
@@ -77,11 +81,20 @@ public class ProjectService {
     private boolean enforcePreevaluationDate;
 
     public List<ProjectDto> getAllProjects() {
-        List<ProjectDto> projects = new ArrayList<ProjectDto>();
-        projectRepository.findAll().forEach(project -> {
-            projects.add(ProjectMapper.projectToProjectDto(project));
-        });
-        return projects;
+        return projectRepository.findAllProjectDtos();
+    }
+
+    public PageDto<ProjectDto> searchProjects(String name, String semester, String status, boolean ascending, int page, int size) {
+        // Sorted by name, then id so projects with the same name don't shift between pages
+        Sort sort = Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, "name").and(Sort.by("id"));
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort);
+
+        return PageDto.of(projectRepository.searchProjects(
+                name == null ? "" : name.trim(),
+                semester == null ? "" : semester,
+                status == null ? "" : status,
+                pageable
+        ));
     }
 
     public ProjectDto getProject(int id) {

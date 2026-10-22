@@ -20,7 +20,19 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @GetMapping
-    public List<ProjectDto> getProjects() {
+    public PageDto<ProjectDto> getProjects(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String semester,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "asc") String sort) {
+        return projectService.searchProjects(name, semester, status, !"desc".equalsIgnoreCase(sort), page, size);
+    }
+
+    // Every project at once, for pickers that filter on the device
+    @GetMapping("/all")
+    public List<ProjectDto> getAllProjects() {
         return projectService.getAllProjects();
     }
 
