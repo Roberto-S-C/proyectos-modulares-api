@@ -596,10 +596,7 @@ public class ProjectService {
                     .map(ProjectModule::getScore)
                     .reduce(BigDecimal.ZERO, BigDecimal::add)
                     .divide(BigDecimal.valueOf(scoredModules.size()), 10, RoundingMode.HALF_UP);
-            project.setScore(averageModuleScore
-                    .divide(MAX_MODULE_SCORE, 10, RoundingMode.HALF_UP)
-                    .multiply(SCORE_SCALE_FACTOR)
-                    .setScale(2, RoundingMode.HALF_UP));
+            project.setScore(toProjectScore(averageModuleScore));
         }
 
         boolean everyModuleApprovedAndEvaluated = !project.getModules().isEmpty() && project.getModules().stream()
@@ -1161,10 +1158,7 @@ public class ProjectService {
 
         // Rescale the 1-5 average onto a 0-100 scale (5/5 -> 100, 1/5 -> 20). No bonuses: not
         // for module count, and not for how many evaluators reviewed the project.
-        BigDecimal projectScore = averageModuleScore
-                .divide(MAX_MODULE_SCORE, 10, RoundingMode.HALF_UP)
-                .multiply(SCORE_SCALE_FACTOR)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal projectScore = toProjectScore(averageModuleScore);
 
         project.setScore(projectScore);
 
@@ -1216,6 +1210,14 @@ public class ProjectService {
                         + "\" fue revisado: " + fileReviewDto.status() + ".");
 
         return FileReviewMapper.fileReviewToFileReviewDto(fileReview);
+    }
+
+    /** Rescales an average module score (1-5) onto the 0-100 project score. */
+    public static BigDecimal toProjectScore(BigDecimal averageModuleScore) {
+        return averageModuleScore
+                .divide(MAX_MODULE_SCORE, 10, RoundingMode.HALF_UP)
+                .multiply(SCORE_SCALE_FACTOR)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Sets the project status and, if it actually changed, notifies its members and advisor. */

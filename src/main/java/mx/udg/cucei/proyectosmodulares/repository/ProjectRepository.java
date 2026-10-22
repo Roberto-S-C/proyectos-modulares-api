@@ -17,6 +17,8 @@ public interface ProjectRepository extends CrudRepository<Project, Integer> {
 
     List<Project> findByStatusNotIn(Collection<ProjectStatus> statuses);
 
+    List<Project> findByPresentationSemester_SemesterOrderByIdAsc(String semester);
+
     @Query("""
             SELECT p.status AS status, COUNT(p) AS total
             FROM Project p

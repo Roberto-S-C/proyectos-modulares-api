@@ -18,4 +18,6 @@ public interface ProjectModuleEvaluationRepository extends CrudRepository<Projec
     boolean existsByProjectModule_Module_Id(int moduleId);
 
     List<ProjectModuleEvaluation> findByModuleQuestionId(int moduleQuestionId);
+
+    List<ProjectModuleEvaluation> findByPresentationSemester_Semester(String semester);
 }
