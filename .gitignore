@@ -36,3 +36,5 @@ application-stage.properties
 application-prod.properties
 
 tasks.md
+
+src/main/resources/db/seeds
