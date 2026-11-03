@@ -67,7 +67,7 @@ public class FileTypeService {
         fileType.setFormat(dto.format());
         fileTypeRepository.save(fileType);
 
-        // Every project that isn't APROVADO yet has to provide the new file
+        // Every project that isn't APROBADO yet has to provide the new file
         projectFileService.createProjectFilesForFileType(fileType);
 
         return fileType;

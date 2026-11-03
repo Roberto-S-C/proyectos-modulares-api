@@ -9,7 +9,7 @@ import java.util.List;
 public class EvaluationMapper {
     public static EvaluationDashboardDto statusCountsToEvaluationDashboardDto(String presentationSemester, List<ProjectStatusCount> statusCounts) {
         long revision = countFor(statusCounts, ProjectStatus.REVISION);
-        long approved = countFor(statusCounts, ProjectStatus.APROVADO);
+        long approved = countFor(statusCounts, ProjectStatus.APROBADO);
         long rejected = countFor(statusCounts, ProjectStatus.RECHAZADO);
         long conditioned = countFor(statusCounts, ProjectStatus.CONDICIONADO);
         long notPresent = countFor(statusCounts, ProjectStatus.NP);

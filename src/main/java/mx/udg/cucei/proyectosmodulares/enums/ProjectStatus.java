@@ -3,14 +3,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 
 public enum ProjectStatus {
-    APROVADO,
+    APROBADO,
     RECHAZADO,
     REVISION,
     // The project needs changes before it can be presented this semester.
     CONDICIONADO,
     // The team didn't attend the preevaluation.
     NP,
-    // Every module the project ever selected (no NA left) has been APROVADO.
+    // Every module the project ever selected (no NA left) has been APROBADO.
     COMPLETADO,
     // Reached the preevaluation date without adding a new module this semester. Can't be
     // (pre)evaluated until it adds one, which puts it back in REVISION.

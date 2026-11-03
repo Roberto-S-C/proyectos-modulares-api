@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 
 public enum FileReviewStatus {
-    APROVADO,
+    APROBADO,
     RECHAZADO;
 
     @JsonCreator

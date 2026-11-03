@@ -8,7 +8,7 @@ public enum ProjectFileStatus {
     CARGANDO,
     FALLIDO,
     REVISION,
-    APROVADO,
+    APROBADO,
     RECHAZADO;
 
     @JsonCreator

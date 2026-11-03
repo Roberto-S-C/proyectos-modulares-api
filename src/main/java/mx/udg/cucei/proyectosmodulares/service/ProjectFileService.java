@@ -42,7 +42,7 @@ public class ProjectFileService {
     @Transactional
     public List<ProjectFile> createProjectFilesForFileType(FileType fileType) {
         List<ProjectFile> projectFiles = new ArrayList<>();
-        projectRepository.findByStatusNotOrNull(ProjectStatus.APROVADO)
+        projectRepository.findByStatusNotOrNull(ProjectStatus.APROBADO)
                 .forEach(project -> {
                     ProjectFile projectFile = new ProjectFile();
                     projectFile.setUrl("");

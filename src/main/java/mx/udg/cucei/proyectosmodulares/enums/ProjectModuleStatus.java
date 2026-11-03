@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import mx.udg.cucei.proyectosmodulares.exception.BadRequestException;
 
 public enum ProjectModuleStatus {
-    APROVADO,
+    APROBADO,
     REVISION,
     // Not selected by the student for the current presentation semester - it's still part of
     // the project and will be picked up (moved to REVISION) in a future semester.
