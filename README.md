@@ -536,30 +536,30 @@ Check the result in CloudWatch Logs and in the `accounts` / `project_files` rows
 | **Target group** | Type **IP** (required for Fargate `awsvpc`), protocol HTTP, port **8080**, health check path **`/actuator/health`**, success code `200` |
 | **DNS** | Route 53 (or your DNS) record `<API_DOMAIN>` → ALB alias. This is the app's `EXPO_PUBLIC_API_URL` |
 
-**ECS security group (current configuration).**
+**ECS security group.**
 
 Inbound rules:
 
-| Rule ID | IP version | Type | Protocol | Port | Source | Purpose |
-|---|---|---|---|---|---|---|
-| `sgr-02c7082809118dc50` | IPv4 | SSH | TCP | 22 | `18.206.107.24/29` | SSH from **EC2 Instance Connect** (the AWS console's *Connect* button; this range belongs to `us-east-1`) |
-| `sgr-03fefc0e3e4cd40cd` | IPv4 | SSH | TCP | 22 | `<ADMIN_IP>/32` | SSH from the administrator's IP |
-| `sgr-0d4a3fb9ec54ce304` | IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | PostgreSQL. Not needed: the database is on Supabase, not in this security group |
-| `sgr-0ae5570d2494216d5` | IPv4 | Custom TCP | TCP | 8080 | `0.0.0.0/0` | Spring Boot API (container port 8080) |
+| IP version | Type | Protocol | Port | Source | Purpose |
+|---|---|---|---|---|---|
+| IPv4 | SSH | TCP | 22 | `<EC2_INSTANCE_CONNECT_RANGE>` | SSH from **EC2 Instance Connect** (the AWS console's *Connect* button). Use the published range for the instance's region |
+| IPv4 | SSH | TCP | 22 | `<ADMIN_IP>/32` | SSH from the administrator's IP |
+| IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | PostgreSQL. Not needed: the database is on Supabase, not in this security group |
+| IPv4 | Custom TCP | TCP | 8080 | `0.0.0.0/0` | Spring Boot API (container port 8080) |
 
 Outbound rules:
 
-| Rule ID | IP version | Type | Protocol | Port | Destination | Purpose |
-|---|---|---|---|---|---|---|
-| `sgr-01e2080f81b41e7ac` | IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | Connections to the Supabase database |
-| `sgr-04fd06db181a60f0c` | IPv4 | All traffic | All | All | `0.0.0.0/0` | Everything else: ECR image pulls, Cognito JWKS, S3, CloudWatch Logs, `exp.host` (Expo Push API) |
+| IP version | Type | Protocol | Port | Destination | Purpose |
+|---|---|---|---|---|---|
+| IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | Connections to the Supabase database |
+| IPv4 | All traffic | All | All | `0.0.0.0/0` | Everything else: ECR image pulls, Cognito JWKS, S3, CloudWatch Logs, `exp.host` (Expo Push API) |
 
 Notes on these rules:
 
-- The all-traffic outbound rule already covers port 5432, so `sgr-01e2080f81b41e7ac` is redundant. It's harmless.
+- The all-traffic outbound rule already covers port 5432, so the PostgreSQL outbound rule is redundant. It's harmless.
 - The administrator's SSH rule (`<ADMIN_IP>/32`) only works from that public IP. If the administrator's IP changes, update the rule. Use *My IP* in the console.
 - **Hardening for production:**
-  - Inbound **5432 from `0.0.0.0/0`** (`sgr-0d4a3fb9ec54ce304`) can be **removed**. The database runs on Supabase, so nothing connects *into* this security group on 5432. Outbound connections to Supabase are covered by the outbound rules.
+  - Inbound **5432 from `0.0.0.0/0`** can be **removed**. The database runs on Supabase, so nothing connects *into* this security group on 5432. Outbound connections to Supabase are covered by the outbound rules.
   - Inbound **8080 from `0.0.0.0/0`** lets clients reach the API directly. If an ALB sits in front, allow 8080 only from the ALB's security group.
   - The EC2 Instance Connect range must match the instance's region. Remove it if you don't use the console's *Connect* button.
 

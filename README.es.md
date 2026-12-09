@@ -536,30 +536,30 @@ Revisa el resultado en CloudWatch Logs y en las filas de `accounts` / `project_f
 | **Target group** | Tipo **IP** (obligatorio para Fargate con `awsvpc`), protocolo HTTP, puerto **8080**, ruta del health check **`/actuator/health`**, código de éxito `200` |
 | **DNS** | Registro en Route 53 (o tu DNS) `<API_DOMAIN>` → alias del ALB. Es el `EXPO_PUBLIC_API_URL` de la app |
 
-**Security group de ECS (configuración actual).**
+**Security group de ECS.**
 
 Reglas de entrada:
 
-| ID de regla | Versión de IP | Tipo | Protocolo | Puerto | Origen | Propósito |
-|---|---|---|---|---|---|---|
-| `sgr-02c7082809118dc50` | IPv4 | SSH | TCP | 22 | `18.206.107.24/29` | SSH desde **EC2 Instance Connect** (el botón *Connect* de la consola de AWS; este rango pertenece a `us-east-1`) |
-| `sgr-03fefc0e3e4cd40cd` | IPv4 | SSH | TCP | 22 | `<ADMIN_IP>/32` | SSH desde la IP del administrador |
-| `sgr-0d4a3fb9ec54ce304` | IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | PostgreSQL. No es necesaria: la base de datos está en Supabase, no en este security group |
-| `sgr-0ae5570d2494216d5` | IPv4 | Custom TCP | TCP | 8080 | `0.0.0.0/0` | API de Spring Boot (puerto 8080 del contenedor) |
+| Versión de IP | Tipo | Protocolo | Puerto | Origen | Propósito |
+|---|---|---|---|---|---|
+| IPv4 | SSH | TCP | 22 | `<EC2_INSTANCE_CONNECT_RANGE>` | SSH desde **EC2 Instance Connect** (el botón *Connect* de la consola de AWS). Usa el rango publicado para la región de la instancia |
+| IPv4 | SSH | TCP | 22 | `<ADMIN_IP>/32` | SSH desde la IP del administrador |
+| IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | PostgreSQL. No es necesaria: la base de datos está en Supabase, no en este security group |
+| IPv4 | Custom TCP | TCP | 8080 | `0.0.0.0/0` | API de Spring Boot (puerto 8080 del contenedor) |
 
 Reglas de salida:
 
-| ID de regla | Versión de IP | Tipo | Protocolo | Puerto | Destino | Propósito |
-|---|---|---|---|---|---|---|
-| `sgr-01e2080f81b41e7ac` | IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | Conexiones a la base de datos de Supabase |
-| `sgr-04fd06db181a60f0c` | IPv4 | All traffic | All | All | `0.0.0.0/0` | Todo lo demás: descarga de imágenes de ECR, JWKS de Cognito, S3, CloudWatch Logs, `exp.host` (Expo Push API) |
+| Versión de IP | Tipo | Protocolo | Puerto | Destino | Propósito |
+|---|---|---|---|---|---|
+| IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | Conexiones a la base de datos de Supabase |
+| IPv4 | All traffic | All | All | `0.0.0.0/0` | Todo lo demás: descarga de imágenes de ECR, JWKS de Cognito, S3, CloudWatch Logs, `exp.host` (Expo Push API) |
 
 Notas sobre estas reglas:
 
-- La regla de salida de todo el tráfico ya cubre el puerto 5432, así que `sgr-01e2080f81b41e7ac` es redundante. No causa problemas.
+- La regla de salida de todo el tráfico ya cubre el puerto 5432, así que la regla de salida de PostgreSQL es redundante. No causa problemas.
 - La regla de SSH del administrador (`<ADMIN_IP>/32`) solo funciona desde esa IP pública. Si la IP del administrador cambia, actualiza la regla. Usa *My IP* en la consola.
 - **Endurecimiento para producción:**
-  - La regla de entrada **5432 desde `0.0.0.0/0`** (`sgr-0d4a3fb9ec54ce304`) se puede **eliminar**. La base de datos está en Supabase, así que nada se conecta *hacia* este security group por el 5432. Las conexiones de salida a Supabase ya están cubiertas por las reglas de salida.
+  - La regla de entrada **5432 desde `0.0.0.0/0`** se puede **eliminar**. La base de datos está en Supabase, así que nada se conecta *hacia* este security group por el 5432. Las conexiones de salida a Supabase ya están cubiertas por las reglas de salida.
   - La regla de entrada **8080 desde `0.0.0.0/0`** permite que los clientes lleguen directamente a la API. Si hay un ALB delante, permite el 8080 solo desde el security group del ALB.
   - El rango de EC2 Instance Connect debe coincidir con la región de la instancia. Elimínalo si no usas el botón *Connect* de la consola.
 
