@@ -17,7 +17,7 @@ This README covers the API server and every AWS resource. The mobile app's setup
 
 ## 1. Overview
 
-![Arquitectura](documentation/architecture.png)
+![Architecture](documentation/architecture.en.svg)
 
 | Component | Repository / service | Notes |
 |---|---|---|

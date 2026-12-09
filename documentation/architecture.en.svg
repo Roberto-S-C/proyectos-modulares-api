@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Proyectos Modulares Architecture</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4B5563"/>
+    </marker>
+    <style>
+      .aws { fill: #FFF7EC; stroke: #F59E0B; stroke-width: 2; }
+      .ext { fill: #EEF2FF; stroke: #4F6BED; stroke-width: 2; }
+      .title { font-size: 17px; font-weight: 700; fill: #111827; }
+      .sub { font-size: 14px; fill: #4B5563; }
+      .item { font-size: 14px; fill: #374151; }
+      .bold { font-weight: 700; fill: #111827; }
+      .line { fill: none; stroke: #4B5563; stroke-width: 1.6; }
+      .label { font-size: 13px; font-style: italic; fill: #111827; }
+      .strong { font-weight: 700; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1040" fill="#FFFFFF"/>
+  <text x="30" y="48" font-size="22" font-weight="700" fill="#111827">Proyectos Modulares Architecture</text>
+
+  <!-- Connections -->
+  <!-- Google - Cognito -->
+  <path class="line" d="M790,100 V190"/>
+  <text class="label" x="800" y="157">Federation</text>
+
+  <!-- App <-> Cognito -->
+  <path class="line" d="M250,222 H616" marker-end="url(#arrow)"/>
+  <text class="label" x="413" y="214" text-anchor="middle">OAuth2 + PKCE</text>
+  <path class="line" d="M620,260 H254" marker-end="url(#arrow)"/>
+  <text class="label" x="413" y="280" text-anchor="middle">Access token</text>
+
+  <!-- Cognito -> Lambda triggers -->
+  <path class="line" d="M960,240 H1176" marker-end="url(#arrow)"/>
+  <text class="label" x="1069" y="225" text-anchor="middle">Invokes Lambda triggers</text>
+
+  <!-- Lambda triggers -> PostgreSQL -->
+  <path class="line" d="M1240,290 V426" marker-end="url(#arrow)"/>
+  <text class="label" x="1230" y="364" text-anchor="end">create user · read the user's role</text>
+
+  <!-- ECS -> App (signed / presigned URLs) -->
+  <path class="line" d="M790,400 V352 H220 V294" marker-end="url(#arrow)"/>
+  <text class="label" x="413" y="339" text-anchor="middle"><tspan class="strong">Signed URL</tspan> (read / download files)</text>
+  <text class="label" x="413" y="373" text-anchor="middle"><tspan class="strong">Presigned PUT URL</tspan> (upload file)</text>
+
+  <!-- App -> ECS -->
+  <path class="line" d="M190,290 V475 H616" marker-end="url(#arrow)"/>
+
+  <!-- ECS -> PostgreSQL, validation Lambdas -> PostgreSQL -->
+  <path class="line" d="M960,475 H1004" marker-end="url(#arrow)"/>
+  <path class="line" d="M1300,480 H1252" marker-end="url(#arrow)"/>
+
+  <!-- ECS - S3, ECS - Expo Push -->
+  <path class="line" d="M700,550 V690"/>
+  <path class="line" d="M900,550 V625 H1130 V690"/>
+
+  <!-- App -> S3 -->
+  <path class="line" d="M140,290 V755 H616" marker-end="url(#arrow)"/>
+  <text class="label" x="413" y="742" text-anchor="middle"><tspan class="strong">Presigned PUT URL</tspan> (upload file)</text>
+
+  <!-- S3 -> validation Lambdas -->
+  <path class="line" d="M920,805 H1442 V524" marker-end="url(#arrow)"/>
+  <text class="label" x="1190" y="825" text-anchor="middle"><tspan class="strong">S3</tspan> events / <tspan class="strong">GuardDuty</tspan> events</text>
+
+  <!-- S3 - CloudFront -->
+  <path class="line" d="M770,820 V920"/>
+
+  <!-- CloudFront -> App -->
+  <path class="line" d="M620,965 H90 V294" marker-end="url(#arrow)"/>
+  <text class="label" x="413" y="951" text-anchor="middle"><tspan class="strong">Signed URL</tspan> (read / download files)</text>
+
+  <!-- Boxes -->
+  <rect class="ext" x="640" y="30" width="300" height="70" rx="8"/>
+  <text class="title" x="790" y="61" text-anchor="middle">Google Authentication</text>
+  <text class="sub" x="790" y="83" text-anchor="middle">OAuth 2.0 IdP</text>
+
+  <rect class="ext" x="30" y="190" width="220" height="100" rx="8"/>
+  <text class="title" x="140" y="234" text-anchor="middle">Mobile app</text>
+  <text class="sub" x="140" y="258" text-anchor="middle">Expo / React Native</text>
+
+  <rect class="aws" x="620" y="190" width="340" height="100" rx="8"/>
+  <text class="title" x="790" y="234" text-anchor="middle">Amazon Cognito</text>
+  <text class="sub" x="790" y="258" text-anchor="middle">Authentication server</text>
+
+  <rect class="aws" x="1180" y="190" width="380" height="100" rx="8"/>
+  <text class="title" x="1370" y="220" text-anchor="middle">Cognito Lambda triggers</text>
+  <text class="item" x="1370" y="246" text-anchor="middle">• <tspan class="bold">createUserOnDbAfterSignUp</tspan> (create user)</text>
+  <text class="item" x="1370" y="268" text-anchor="middle">• <tspan class="bold">getUserRole</tspan> (get the user's role)</text>
+
+  <rect class="aws" x="620" y="400" width="340" height="150" rx="8"/>
+  <text class="title" x="790" y="443" text-anchor="middle">ECS Fargate service</text>
+  <text class="sub" x="790" y="472" text-anchor="middle">Server: Spring Boot (port 8080)</text>
+  <text class="sub" x="790" y="496" text-anchor="middle">Image pulled from <tspan class="bold">ECR</tspan></text>
+
+  <rect class="aws" x="1008" y="430" width="240" height="90" rx="8"/>
+  <text class="title" x="1128" y="471" text-anchor="middle">PostgreSQL</text>
+  <text class="sub" x="1128" y="494" text-anchor="middle">Database (Supabase)</text>
+
+  <rect class="aws" x="1300" y="430" width="282" height="90" rx="8"/>
+  <text class="title" x="1441" y="469" text-anchor="middle">File Validation Lambdas</text>
+  <text class="item" x="1441" y="493" text-anchor="middle">• validateMalwareCheck (viruses)</text>
+  <text class="item" x="1441" y="511" text-anchor="middle">• validateFileMimeType (file type)</text>
+
+  <rect class="aws" x="620" y="690" width="300" height="130" rx="8"/>
+  <text class="title" x="770" y="738" text-anchor="middle">S3 bucket</text>
+  <text class="sub" x="770" y="765" text-anchor="middle">proyectos-modulares-cucei</text>
+  <text class="sub" x="770" y="793" text-anchor="middle">(Project files / images)</text>
+
+  <rect class="ext" x="1000" y="690" width="260" height="80" rx="8"/>
+  <text class="title" x="1130" y="724" text-anchor="middle">Expo Push Service</text>
+  <text class="sub" x="1130" y="748" text-anchor="middle">• FCM (Android notifications)</text>
+
+  <rect class="aws" x="620" y="920" width="300" height="90" rx="8"/>
+  <text class="title" x="770" y="960" text-anchor="middle">Amazon CloudFront</text>
+  <text class="sub" x="770" y="983" text-anchor="middle">signed URLs</text>
+
+  <!-- Legend -->
+  <rect x="1300" y="925" width="270" height="95" rx="8" fill="#F9FAFB" stroke="#E5E7EB" stroke-width="1.5"/>
+  <rect class="aws" x="1320" y="944" width="26" height="18" rx="4"/>
+  <text class="sub" x="1358" y="958">AWS services</text>
+  <rect class="ext" x="1320" y="979" width="26" height="18" rx="4"/>
+  <text class="sub" x="1358" y="993">App / external services</text>
+</svg>

@@ -17,7 +17,7 @@ Este README cubre el servidor de la API y todos los recursos de AWS. La configur
 
 ## 1. Descripción general
 
-![Arquitectura](documentation/architecture.png)
+![Arquitectura](documentation/architecture.es.png)
 
 | Componente | Repositorio / servicio | Notas |
 |---|---|---|
