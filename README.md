@@ -544,7 +544,6 @@ Inbound rules:
 |---|---|---|---|---|---|
 | IPv4 | SSH | TCP | 22 | `<EC2_INSTANCE_CONNECT_RANGE>` | SSH from **EC2 Instance Connect** (the AWS console's *Connect* button). Use the published range for the instance's region |
 | IPv4 | SSH | TCP | 22 | `<ADMIN_IP>/32` | SSH from the administrator's IP |
-| IPv4 | PostgreSQL | TCP | 5432 | `0.0.0.0/0` | PostgreSQL. Not needed: the database is on Supabase, not in this security group |
 | IPv4 | Custom TCP | TCP | 8080 | `0.0.0.0/0` | Spring Boot API (container port 8080) |
 
 Outbound rules:
@@ -556,12 +555,7 @@ Outbound rules:
 
 Notes on these rules:
 
-- The all-traffic outbound rule already covers port 5432, so the PostgreSQL outbound rule is redundant. It's harmless.
 - The administrator's SSH rule (`<ADMIN_IP>/32`) only works from that public IP. If the administrator's IP changes, update the rule. Use *My IP* in the console.
-- **Hardening for production:**
-  - Inbound **5432 from `0.0.0.0/0`** can be **removed**. The database runs on Supabase, so nothing connects *into* this security group on 5432. Outbound connections to Supabase are covered by the outbound rules.
-  - Inbound **8080 from `0.0.0.0/0`** lets clients reach the API directly. If an ALB sits in front, allow 8080 only from the ALB's security group.
-  - The EC2 Instance Connect range must match the instance's region. Remove it if you don't use the console's *Connect* button.
 
 The Lambdas run outside the VPC (3.1.1) and need no security group. Both ECS and the Lambdas reach Supabase over the internet. If you turn on *Network restrictions* in Supabase (*Project Settings → Database*), allow the NAT gateway's Elastic IP for ECS. The Lambdas have no fixed IP, so restricting the database to known IPs would block them.
 
