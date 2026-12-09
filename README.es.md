@@ -1,25 +1,28 @@
-# Manual de instalación — Proyectos Modulares CUCEI
+# Proyectos Modulares — API
 
-Este manual explica cómo instalar, configurar y desplegar el sistema completo:
+[English](README.md) | Español
+
+API REST del sistema de proyectos modulares de la Universidad de Guadalajara (CUCEI). Administra las cuentas, los proyectos, los archivos, los módulos, las evaluaciones y las notificaciones de la aplicación móvil ([`proyectos-modulares`](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md)), y se ejecuta en AWS con una base de datos PostgreSQL alojada en Supabase.
+
+Este README cubre el servidor de la API y todos los recursos de AWS. La configuración de la aplicación móvil (Node.js, Expo, `.env`, Firebase, Google OAuth, `app.json`) está en el [README de la app](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md).
 
 1. [Descripción general](#1-descripción-general)
-2. [Aplicación móvil (frontend)](#2-aplicación-móvil-frontend) (Expo / React Native)
-3. [Servidor backend](#3-servidor-backend) (Spring Boot)
-4. [Recursos de AWS](#4-recursos-de-aws)
-5. [Lista de verificación de despliegue y solución de problemas](#5-lista-de-verificación-de-despliegue-y-solución-de-problemas)
+2. [Servidor backend](#2-servidor-backend) (Spring Boot)
+3. [Recursos de AWS](#3-recursos-de-aws)
+4. [Lista de verificación de despliegue y solución de problemas](#4-lista-de-verificación-de-despliegue-y-solución-de-problemas)
 
-> **Secretos.** En este documento no aparece ninguna credencial real. Cada valor escrito como `<LIKE_THIS>` es un marcador de posición que debes reemplazar con tu propio valor. Nunca hagas commit de `application-stage.properties`, `application-prod.properties`, `.env` ni `google-services.json`. Todos están en el `.gitignore` a propósito.
+> **Secretos.** En este documento no aparece ninguna credencial real. Cada valor escrito como `<LIKE_THIS>` es un marcador que debes reemplazar con tu propio valor. Nunca hagas commit de `application-stage.properties` ni de `application-prod.properties`. Están en el `.gitignore` a propósito.
 
 ---
 
 ## 1. Descripción general
 
-![Arquitectura](architecture.png)
+![Arquitectura](documentation/architecture.png)
 
 | Componente | Repositorio / servicio | Notas |
 |---|---|---|
 | Aplicación móvil | `proyectos-modulares` (Expo SDK 54, expo-router 6, React Native 0.81) | Android e iOS, compilada con EAS |
-| API backend | `proyectosModulares` (este repositorio; Spring Boot 4.0.1, Java 21) | Imagen de Docker en ECS Fargate |
+| API backend | `proyectosModulares` (Spring Boot 4.0.1, Java 21) | Imagen de Docker en ECS Fargate |
 | Base de datos | PostgreSQL alojado en **Supabase** | Esquema administrado por Flyway (`src/main/resources/db/migration`) |
 | Autenticación | Amazon Cognito + Google como proveedor de identidad | La API solo acepta **access tokens** |
 | Archivos | S3 (subidas con presigned URLs) + CloudFront (descargas con signed URLs) | Bucket `proyectos-modulares-cucei` |
@@ -30,240 +33,22 @@ Este manual explica cómo instalar, configurar y desplegar el sistema completo:
 
 | Herramienta | Versión | Uso |
 |---|---|---|
-| Node.js | **v22.16.0** | Frontend |
-| npm | Incluido con Node 22 | Dependencias del frontend |
-| Expo CLI | **6.3.12** (`npx expo`) | Frontend |
-| EAS CLI | ≥ 16.32.0 (según `eas.json`) | Compilaciones y credenciales del frontend |
-| OpenJDK | **21.0.7 (2025-04-15 LTS)** | Backend |
-| Maven | No es necesario; usa el wrapper `mvnw` / `mvnw.cmd` | Backend |
+| OpenJDK | **21.0.7 (2025-04-15 LTS)** | Compilar y ejecutar el servidor |
+| Maven | No es necesario; usa el wrapper `mvnw` / `mvnw.cmd` | Compilación, pruebas y migraciones de Flyway |
 | PostgreSQL | 15 (Supabase, o local para desarrollo) | Base de datos |
-| Docker | Cualquier versión reciente | Construir la imagen del backend |
-| AWS CLI | v2 | Subir imágenes a ECR y administración general de AWS |
-| Android Studio / Xcode | Última versión estable | Compilaciones nativas locales y emuladores |
+| Docker | Cualquier versión reciente | Construir la imagen del servidor |
+| AWS CLI | v2 | Subir imágenes a ECR, desplegar las Lambdas y administración general de AWS |
+| Node.js / npm | v22.16.0 | Construir los layers y paquetes de las Lambdas |
 
 Los comandos están escritos para **Windows PowerShell**. Cuando cambian, se incluye su equivalente en bash.
 
 ---
 
-## 2. Aplicación móvil (frontend)
+## 2. Servidor backend
 
-Repositorio: `proyectos-modulares`.
+Stack: Spring Boot 4.0.1, Spring Security (OAuth2 resource server), Spring Data JPA, Flyway, AWS SDK v2 (S3, CloudFront), PostgreSQL.
 
-### 2.1 Instalar Node.js v22.16.0
-
-Con **nvm-windows** (https://github.com/coreybutler/nvm-windows):
-
-```powershell
-nvm install 22.16.0
-nvm use 22.16.0
-node -v   # v22.16.0
-npm -v
-```
-
-En macOS/Linux usa `nvm` (https://github.com/nvm-sh/nvm) con los mismos comandos.
-
-### 2.2 Instalar Expo (CLI 6.3.12)
-
-La Expo CLI viene incluida en el paquete `expo` del proyecto, así que no necesitas instalarla de forma global. Ejecútala con `npx`:
-
-```powershell
-npx expo --version   # debe mostrar 6.3.12 una vez instaladas las dependencias
-```
-
-Instala la **EAS CLI**, que se encarga de las compilaciones, las credenciales y la cuenta de Expo, y conéctala con la cuenta de Expo dueña del proyecto:
-
-```powershell
-npm install -g eas-cli          # EAS CLI >= 16.32.0 (requerida por eas.json)
-
-eas login                       # inicia sesión con la cuenta de Expo dueña del proyecto
-eas whoami                      # muestra con qué cuenta iniciaste sesión
-eas project:info                # verifica que la carpeta esté vinculada al proyecto de EAS de app.json
-
-# Solo para vincular la app con un proyecto de EAS distinto o nuevo:
-eas init --id <EAS_PROJECT_ID>  # o solo `eas init` para crear uno; escribe expo.extra.eas.projectId en app.json
-```
-
-Otros comandos de Expo / EAS que se usan en este manual:
-
-| Comando | Propósito | Sección |
-|---|---|---|
-| `npx expo start` | Inicia Metro para la development build instalada | 2.7 |
-| `npx expo run:android` / `npx expo run:ios` | Compila e instala una development build local | 2.7 |
-| `npx expo install --fix` | Alinea las versiones de las dependencias con el Expo SDK | 2.3 |
-| `npx expo prebuild --clean` | Regenera las carpetas nativas `android/` / `ios/` después de cambiar `app.json` | 2.8 |
-| `eas build -p android --profile <profile>` | Compilación en la nube (`development`, `preview`, `production`) | 2.7 |
-| `eas submit -p android\|ios --profile production` | Sube una compilación a la tienda | 2.7 |
-| `eas credentials` | Administra las llaves de firma, la llave FCM V1 y la llave APNs | 2.5 |
-
-### 2.3 Instalar las librerías de package.json
-
-```powershell
-cd <path>\proyectos-modulares
-npm install
-```
-
-- Usa `npm install`, no `npm ci`, a menos que `package-lock.json` esté sincronizado. Si Expo reporta versiones incompatibles, corrígelas con `npx expo install --fix`.
-- La app usa módulos nativos (`react-native-pdf`, `react-native-blob-util`, `react-native-zip-archive`, `react-native-date-picker`, `expo-dev-client`), así que **no funciona en Expo Go**. Necesita una development build (ver 2.7).
-
-### 2.4 Variables de entorno (`.env`)
-
-Crea un archivo `.env` en la raíz del proyecto. Todas las variables empiezan con `EXPO_PUBLIC_`, por lo que se incluyen dentro del bundle de la app. No pongas secretos aquí.
-
-```dotenv
-EXPO_PUBLIC_AWS_REGION=<AWS_REGION>                              # us-east-1
-EXPO_PUBLIC_COGNITO_USER_POOL_ID=<USER_POOL_ID>                  # p. ej. us-east-1_XXXXXXXXX
-EXPO_PUBLIC_COGNITO_CLIENT_ID=<APP_CLIENT_ID>
-EXPO_PUBLIC_AUTHORIZATION_ENDPOINT=https://<COGNITO_DOMAIN>/oauth2/authorize
-EXPO_PUBLIC_TOKEN_ENDPOINT=https://<COGNITO_DOMAIN>/oauth2/token
-EXPO_PUBLIC_CDN_DOMAIN=<CLOUDFRONT_DOMAIN>                       # p. ej. dxxxxxxxxxxxx.cloudfront.net
-EXPO_PUBLIC_API_URL=https://<API_DOMAIN>                         # dominio del ALB / de la API
-```
-
-- Las URLs de cierre de sesión y de revocación se derivan de los endpoints de autorización y de token, así que ambos deben usar el mismo dominio de Cognito.
-- `.easignore` es una copia de `.gitignore`, pero **no excluye `.env`**, por lo que las compilaciones de EAS en la nube reciben estos valores.
-- Para desarrollo local con un backend en tu PC, usa `EXPO_PUBLIC_API_URL=http://<YOUR_LAN_IP>:8080`. Android permite tráfico HTTP sin cifrar (`usesCleartextTraffic`).
-
-### 2.5 Notificaciones con Firebase
-
-Las notificaciones push siguen el camino **backend → Expo Push API → FCM → dispositivo**. Android necesita Firebase Cloud Messaging (FCM). En iOS, EAS administra la llave APNs.
-
-1. **Crear el proyecto de Firebase.** En la consola de Firebase (https://console.firebase.google.com), entra a *Add project*. Google Analytics es opcional.
-2. **Registrar la app de Android.**
-   - Ve a *Project settings → General → Add app → Android*.
-   - Usa como nombre de paquete **`com.cucei.proyectosmodulares`** (debe coincidir con `android.package` de `app.json`).
-   - Descarga **`google-services.json`** y colócalo en la raíz del proyecto del frontend. `app.json` lo referencia como `"googleServicesFile": "./google-services.json"`. Está en el `.gitignore`.
-3. **Subir las credenciales FCM V1 a EAS.**
-   - Consola de Firebase → *Project settings → Service accounts → Generate new private key*. Esto descarga una llave JSON, que es un secreto, así que mantenla fuera del repositorio.
-   - Sube la llave a EAS:
-     ```powershell
-     eas credentials
-     # Android → production (o el perfil que compiles) → Google Service Account
-     #   → "Manage your Google Service Account Key for Push Notifications (FCM V1)" → sube el JSON
-     ```
-4. **iOS (opcional).** Ejecuta `eas credentials` → iOS → *Push Notifications* y deja que EAS cree o suba una llave APNs.
-5. **Access token de Expo (opcional).** Si *Enhanced push security* está activado en el proyecto de Expo, crea un access token en expo.dev → *Account settings → Access tokens*. Dáselo al backend como la variable de entorno `EXPO_ACCESS_TOKEN` (propiedad `app.expo.access-token`). Si no, déjala vacía.
-
-La app registra su push token de Expo en el backend después de iniciar sesión (`PUT /accounts/me/push-token`) y lo elimina al cerrar sesión (`DELETE /accounts/me/push-token`). Las notificaciones push solo funcionan en **dispositivos físicos**, no en emuladores sin Google Play services.
-
-### 2.6 Google OAuth
-
-El botón *Iniciar Sesión con Google* abre la **Cognito Hosted UI**. Cognito se federa con Google, así que la app nunca se comunica directamente con Google. Configúralo en este orden. Cognito se explica en [4.4](#44-cognito).
-
-1. **Proyecto de Google Cloud.** En https://console.cloud.google.com, crea o selecciona un proyecto.
-2. **Pantalla de consentimiento de OAuth.** Ve a *APIs & Services → OAuth consent screen*.
-   - Tipo de usuario: *External* (o *Internal* si todos los usuarios pertenecen al Google Workspace de la universidad).
-   - Scopes: `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
-   - Dominio autorizado: `amazoncognito.com` (o tu dominio personalizado de Cognito).
-   - Publica la app, o agrega usuarios de prueba mientras esté en *Testing*.
-3. **Cliente de OAuth.** Ve a *APIs & Services → Credentials → Create credentials → OAuth client ID*.
-   - Tipo de aplicación: **Web application**.
-   - Authorized JavaScript origins: `https://<COGNITO_DOMAIN>`.
-   - Authorized redirect URIs: `https://<COGNITO_DOMAIN>/oauth2/idpresponse`.
-   - Copia el **Client ID** y el **Client secret** en el proveedor de identidad de Google de Cognito ([4.4](#44-cognito), paso 4).
-4. **URIs de redirección de la app.** Ambas están fijas en el código y deben registrarse en el app client de Cognito:
-   - Callback URL: `proyectosmodulares://login`
-   - Sign-out URL: `proyectosmodulares://logout`
-
-   Provienen de `"scheme": "proyectosmodulares"` en `app.json`.
-
-### 2.7 Ejecutar y compilar la app
-
-```powershell
-# Una sola vez: compila e instala una development build en un dispositivo conectado o un emulador
-npx expo run:android          # o: npx expo run:ios (solo en macOS)
-
-# En el día a día: inicia Metro y abre la development build instalada
-npx expo start
-```
-
-Requisitos para una compilación local de Android (`npx expo run:android`):
-- **Android Studio** con el Android SDK, platform-tools (`adb`) y una imagen de emulador. Define `ANDROID_HOME` (normalmente `%LOCALAPPDATA%\Android\Sdk`) y agrega `%ANDROID_HOME%\platform-tools` al `PATH`.
-- Gradle usa el JDK de `JAVA_HOME`. React Native documenta **JDK 17**. Si la compilación de Android falla con el JDK 21 del backend, apunta `JAVA_HOME` al JDK incluido en Android Studio (`C:\Program Files\Android\Android Studio\jbr`) en esa terminal.
-- Un dispositivo físico necesita tener activada la *depuración por USB* y estar en la misma red Wi-Fi que la PC para conectarse a Metro.
-
-Para conectarte a un backend que se ejecuta en tu PC:
-- Usa `EXPO_PUBLIC_API_URL=http://<YOUR_LAN_IP>:8080` (2.4) y reinicia Metro con `npx expo start --clear`, porque los valores de `.env` se incrustan al generar el bundle.
-- Permite el tráfico entrante TCP 8080 en el Firewall de Windows Defender. Por USB, puedes usar en su lugar `adb reverse tcp:8080 tcp:8080` con `http://localhost:8080`.
-
-Compilaciones en la nube con EAS. Los perfiles están definidos en `eas.json`:
-
-| Perfil | Resultado | Comando |
-|---|---|---|
-| `development` | Dev client, distribución interna | `eas build -p android --profile development` |
-| `preview` | **APK** instalable, distribución interna | `eas build -p android --profile preview` |
-| `production` | Compilación para tienda (AAB / IPA), versión autoincrementada | `eas build -p android --profile production` |
-
-Para subir a las tiendas, usa `eas submit -p android|ios --profile production`.
-
-### 2.8 Configuración de `app.json`
-
-`app.json` contiene la identidad y la configuración nativa de la app. La mayoría de sus valores están ligados a un servicio externo, así que **cambiar uno normalmente implica cambiar también ese servicio**. Los campos críticos son:
-
-**Identidad**
-
-| Campo | Valor | Por qué importa |
-|---|---|---|
-| `expo.name` | `Proyectos Modulares CUCEI` | Nombre que aparece debajo del ícono de la app |
-| `expo.slug` | `proyectos-modulares` | Debe coincidir con el slug del proyecto de EAS en expo.dev. Si no coincide, `eas build` falla |
-| `expo.version` | `1.0.0` | Versión visible para el usuario. Los números de compilación los administra EAS (`appVersionSource: "remote"` y `autoIncrement` en `eas.json`), así que no agregues `versionCode` / `buildNumber` aquí |
-| `expo.android.package` | `com.cucei.proyectosmodulares` | Debe coincidir con la app de Android registrada en **Firebase** (2.5). No puede cambiar una vez que la app está en Google Play |
-| `expo.ios.bundleIdentifier` | `com.cucei.proyectosmodulares` | Igual que el anterior, para iOS / App Store y la llave APNs |
-| `expo.extra.eas.projectId` | Id del proyecto de EAS | Vincula la carpeta con el proyecto de EAS. También se pasa a `getExpoPushTokenAsync` (`src/services/notificationService.ts`), así que **los push tokens pertenecen a este proyecto**. Cambiarlo invalida todos los tokens registrados, y las credenciales FCM/APNs deben configurarse de nuevo en el proyecto nuevo |
-
-**Autenticación**
-
-| Campo | Valor | Por qué importa |
-|---|---|---|
-| `expo.scheme` | `proyectosmodulares` | Esquema de deep links. Forma las URIs de redirección de OAuth `proyectosmodulares://login` y `proyectosmodulares://logout`, que deben estar registradas en el app client de Cognito (4.4). Si lo cambias, actualiza también Cognito y `REDIRECT_URI` / `LOGOUT_REDIRECT_URI` en `src/services/authService.ts` |
-
-**Android**
-
-| Campo | Valor | Por qué importa |
-|---|---|---|
-| `expo.android.googleServicesFile` | `./google-services.json` | Configuración de Firebase para FCM (2.5). El archivo está en el `.gitignore` pero **no** en `.easignore`, así que debe existir localmente tanto para compilaciones locales como de EAS. Sin él, las notificaciones push de Android no funcionan |
-| `expo.android.usesCleartextTraffic` | `true` | Permite `http://` sin cifrar para que la app se conecte a un backend local (2.4). También se configura con el plugin `expo-build-properties`. Considera desactivarlo en las compilaciones de producción cuando la API solo use HTTPS |
-| `expo.android.permissions` | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `INTERNET` | Necesarios para subir, descargar y compartir los archivos de los proyectos |
-| `expo.android.edgeToEdgeEnabled` | `true` | El diseño depende de los insets de `react-native-safe-area-context` |
-
-**Plugins.** Cada uno modifica el proyecto nativo generado:
-
-| Plugin | Opciones críticas |
-|---|---|
-| `expo-router` | Enrutamiento basado en archivos (`src/app`). `experiments.typedRoutes` genera rutas tipadas |
-| `expo-splash-screen` | Imagen de splash `./src/assets/images/splash-logo.png`, fondo `#e2b520` (modo claro y oscuro) |
-| `expo-secure-store` | Guarda los tokens de Cognito en el dispositivo |
-| `react-native-zip-archive` | Módulo nativo para comprimir y descomprimir archivos (sin opciones) |
-| `expo-video` | `supportsBackgroundPlayback: true`, `supportsPictureInPicture: false` |
-| `expo-build-properties` | `android.usesCleartextTraffic: true`; **`ios.deploymentTarget: "15.5"`** (versión mínima de iOS) |
-| `expo-image-picker` | Texto de `photosPermission` (en español, se muestra en la solicitud de permiso de iOS); `microphonePermission: false` |
-| `expo-file-system` | `supportsOpeningDocumentsInPlace` y `enableFileSharing` (acceso desde la app Archivos de iOS) |
-| `expo-document-picker` | Selección de archivos para subir (sin opciones) |
-| `expo-notifications` | `icon` de notificación `./src/assets/images/logo.png` (blanco sobre transparente en Android), `color: "#003566"`, **`defaultChannel: "default"`**: el canal de Android al que llegan las notificaciones |
-
-**Otras opciones**
-
-| Campo | Valor | Por qué importa |
-|---|---|---|
-| `expo.newArchEnabled` | `true` | New Architecture de React Native. Todas las librerías nativas deben ser compatibles con ella |
-| `expo.experiments.reactCompiler` | `true` | React Compiler activado: evita patrones de memoización manual que no soporta |
-| `expo.orientation` | `portrait` | Las pantallas están diseñadas solo para orientación vertical |
-
-**Después de editar `app.json`:**
-- `android/` e `ios/` se generan automáticamente (Continuous Native Generation) y están en el `.gitignore`, así que nunca los edites a mano.
-- Después de cambiar cualquier campo nativo o plugin, regenera las carpetas nativas y reinstala la development build. Recargar Metro no es suficiente:
-  ```powershell
-  npx expo prebuild --clean
-  npx expo run:android
-  ```
-- Las compilaciones de EAS en la nube regeneran las carpetas nativas en cada compilación. Solo vuelve a ejecutar `eas build`.
-
----
-
-## 3. Servidor backend
-
-Repositorio: `proyectosModulares` (este repositorio). Stack: Spring Boot 4.0.1, Spring Security (OAuth2 resource server), Spring Data JPA, Flyway, AWS SDK v2 (S3, CloudFront), PostgreSQL.
-
-### 3.1 Instalar OpenJDK 21.0.7 (2025-04-15 LTS)
+### 2.1 Instalar OpenJDK 21.0.7 (2025-04-15 LTS)
 
 Instala una distribución del JDK 21.0.7, por ejemplo Eclipse Temurin (https://adoptium.net) o Microsoft Build of OpenJDK. Después define `JAVA_HOME`:
 
@@ -281,7 +66,7 @@ No necesitas Maven, porque el wrapper lo descarga:
 ./mvnw -v          # macOS / Linux
 ```
 
-### 3.2 Archivos de configuración y perfiles
+### 2.2 Archivos de configuración y perfiles
 
 | Archivo | En el repositorio | Propósito |
 |---|---|---|
@@ -293,14 +78,17 @@ Crea el archivo del perfil que necesites con estas propiedades:
 
 ```properties
 # --- Base de datos ---
-spring.datasource.url=jdbc:postgresql://aws-0-<SUPABASE_REGION>.pooler.supabase.com:5432/postgres?sslmode=require   # session pooler de Supabase (3.3); local: jdbc:postgresql://localhost:5432/proyectosmodulares
-spring.datasource.username=postgres.<SUPABASE_PROJECT_REF>                 # local: <DB_USER>
+# session pooler de Supabase (2.3); local: jdbc:postgresql://localhost:5432/proyectosmodulares
+spring.datasource.url=jdbc:postgresql://aws-0-<SUPABASE_REGION>.pooler.supabase.com:5432/postgres?sslmode=require
+# local: <DB_USER>
+spring.datasource.username=postgres.<SUPABASE_PROJECT_REF>
 spring.datasource.password=<DB_PASSWORD>
 
 # --- AWS ---
 aws.region=us-east-1
 aws.s3.bucket-name=proyectos-modulares-cucei
-aws.s3.presign-duration-seconds=<SECONDS>            # duración de las presigned URLs de subida, p. ej. 900
+# duración de las presigned URLs de subida, p. ej. 900
+aws.s3.presign-duration-seconds=<SECONDS>
 aws.cloudfront.domain=<CLOUDFRONT_DOMAIN>
 aws.cloudfront.keyPairId=<CLOUDFRONT_PUBLIC_KEY_ID>
 aws.cloudfront.privateKey=-----BEGIN RSA PRIVATE KEY-----\n<BASE64_LINE_1>\n<BASE64_LINE_2>\n...\n-----END RSA PRIVATE KEY-----
@@ -310,7 +98,7 @@ spring.security.oauth2.resourceserver.jwt.issuer-uri=https://cognito-idp.<AWS_RE
 ```
 
 Sobre `aws.cloudfront.privateKey`:
-- Debe ser la llave en formato **PKCS#1**, es decir, que empiece con `-----BEGIN RSA PRIVATE KEY-----`. `CloudFrontService` la lee como un `PEMKeyPair`, así que una llave PKCS#8 (`-----BEGIN PRIVATE KEY-----`) hace que el servidor **falle al iniciar** con un `ClassCastException`. Ver 4.5, paso 1.
+- Debe ser la llave en formato **PKCS#1**, es decir, que empiece con `-----BEGIN RSA PRIVATE KEY-----`. `CloudFrontService` la lee como un `PEMKeyPair`.
 - En un archivo `.properties`, escríbela en **una sola línea**, con un `\n` literal en cada salto de línea del archivo PEM. El cargador de propiedades de Java los convierte de nuevo en saltos de línea.
 - En una variable de entorno o en un secreto de Secrets Manager (ECS), pega el PEM tal cual, con sus saltos de línea reales.
 
@@ -326,9 +114,9 @@ Otras opciones de `application.properties`, que puedes sobrescribir con variable
 | `app.preevaluation.enforce-date` (`APP_PREEVALUATION_ENFORCEDATE`) | `false` | **`true`**: las preevaluaciones solo se permiten dentro de su periodo |
 | `app.expo.access-token` (`EXPO_ACCESS_TOKEN`) | vacío | Solo si *Enhanced push security* de Expo está activado |
 
-Cualquier propiedad también puede pasarse como variable de entorno gracias al relaxed binding de Spring. Por ejemplo, `spring.datasource.password` se convierte en `SPRING_DATASOURCE_PASSWORD`, y `aws.cloudfront.privateKey` en `AWS_CLOUDFRONT_PRIVATEKEY`. Usa variables de entorno en ECS ([4.3](#43-ecs)).
+Cualquier propiedad también puede pasarse como variable de entorno gracias al relaxed binding de Spring. Por ejemplo, `spring.datasource.password` se convierte en `SPRING_DATASOURCE_PASSWORD`, y `aws.cloudfront.privateKey` en `AWS_CLOUDFRONT_PRIVATEKEY`. Usa variables de entorno en ECS ([3.3](#33-ecs)).
 
-### 3.3 Configurar la base de datos
+### 2.3 Configurar la base de datos
 
 1. **Crear la base de datos.** Producción y staging usan **Supabase**. Para desarrollo local puedes usar cualquier PostgreSQL 15+.
    - **Supabase:**
@@ -358,9 +146,9 @@ Cualquier propiedad también puede pasarse como variable de entorno gracias al r
      ```
 
    Los mismos datos de conexión se usan en tres lugares:
-   - en `spring.datasource.*` del backend (3.2), con la URL JDBC `jdbc:postgresql://<DB_HOST>:5432/postgres?sslmode=require`;
+   - en `spring.datasource.*` del backend (2.2), con la URL JDBC `jdbc:postgresql://<DB_HOST>:5432/postgres?sslmode=require`;
    - en el comando de Flyway de abajo;
-   - en el secreto `supabaseDb` de las Lambdas ([4.1.1](#411-cómo-se-conectan-las-funciones-a-la-base-de-datos)).
+   - en el secreto `supabaseDb` de las Lambdas ([3.1.1](#311-cómo-se-conectan-las-funciones-a-la-base-de-datos)).
 2. **Ejecutar las migraciones de Flyway.** Están en `src/main/resources/db/migration`, actualmente de `V1` a `V21`:
    ```powershell
    # Supabase (session pooler)
@@ -369,7 +157,7 @@ Cualquier propiedad también puede pasarse como variable de entorno gracias al r
    # Local
    .\mvnw.cmd flyway:migrate "-Dflyway.url=jdbc:postgresql://localhost:5432/proyectosmodulares" "-Dflyway.user=<DB_USER>" "-Dflyway.password=<DB_PASSWORD>"
    ```
-   Revisa el resultado con `flyway:info` y los mismos argumentos. Supabase es accesible desde internet, así que puedes ejecutar las migraciones directamente desde tu PC. No necesitas un bastion host.
+   Revisa el resultado con `flyway:info` y los mismos argumentos. Supabase es accesible desde internet, así que puedes ejecutar las migraciones directamente desde tu PC.
    - No crees ni modifiques estas tablas desde el *Table editor* de Supabase. Cada cambio de esquema debe ser una nueva migración de Flyway; si no, `validate` falla (paso 3).
    - Supabase activa su Data API sobre el esquema `public`. La app no la usa, pero cualquiera con la anon key del proyecto podría usarla. Desactívala en *Project Settings → Data API*, o activa Row Level Security en las tablas.
 3. **Validación del esquema.** La app se ejecuta con `spring.jpa.hibernate.ddl-auto=validate`. **Nunca** crea ni modifica tablas, y no arranca si el esquema no coincide con las entidades. Ejecuta siempre las migraciones antes de desplegar una versión nueva.
@@ -377,31 +165,31 @@ Cualquier propiedad también puede pasarse como variable de entorno gracias al r
    ```sql
    UPDATE accounts SET role = 'ADMIN' WHERE email = '<ADMIN_EMAIL>';
    ```
-   El nuevo rol se aplica en el siguiente token de ese usuario (inicio de sesión o refresh). Las cuentas nuevas reciben `EVALUADOR` (`@academicos.udg.mx`), `ALUMNO` (`@alumnos.udg.mx`) o `USUARIO` (cualquier otro correo). Ver [4.1.4](#414-createuserondbaftersignup).
+   El nuevo rol se aplica en el siguiente token de ese usuario (inicio de sesión o refresh). Las cuentas nuevas reciben `EVALUADOR` (`@academicos.udg.mx`), `ALUMNO` (`@alumnos.udg.mx`) o `USUARIO` (cualquier otro correo). Ver [3.1.4](#314-createuserondbaftersignup).
 
-### 3.4 Servidor de autenticación (Cognito)
+### 2.4 Servidor de autenticación (Cognito)
 
 El backend es un **OAuth2 resource server**. No inicia la sesión de los usuarios; solo valida los JWT que emite Cognito.
 
 - `issuer-uri` debe apuntar al user pool: `https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>`. Spring descarga las llaves de firma desde `<issuer-uri>/.well-known/jwks.json` al iniciar, así que el servidor necesita **HTTPS de salida** hacia Cognito.
 - `JwtValidator` solo acepta **access tokens** (`token_use = "access"`). Enviar un ID token devuelve un `401`.
-- `JwtConverterConfig` lee el claim personalizado **`role`** (`ADMIN`, `EVALUADOR`, `ALUMNO`, `USUARIO`) y lo convierte en las authorities `ROLE_ADMIN`, `ROLE_EVALUADOR`, `ROLE_ALUMNO` y `ROLE_USUARIO`. Cognito no incluye este claim por defecto; lo agrega la Lambda `getUserRole` ([4.1.5](#415-getuserrole)).
+- `JwtConverterConfig` lee el claim personalizado **`role`** (`ADMIN`, `EVALUADOR`, `ALUMNO`, `USUARIO`) y lo convierte en las authorities `ROLE_ADMIN`, `ROLE_EVALUADOR`, `ROLE_ALUMNO` y `ROLE_USUARIO`. Cognito no incluye este claim por defecto; lo agrega la Lambda `getUserRole` ([3.1.5](#315-getuserrole)).
 - El id de cuenta que usa la API es el `sub` del token, que es la llave primaria de `accounts.id`.
 - `/actuator/health` es público. Todos los demás endpoints requieren un token válido.
 
-### 3.5 Bucket de S3 y CloudFront
+### 2.5 Bucket de S3 y CloudFront
 
 - **Subidas.** La API devuelve **presigned PUT URLs de S3** (`S3Service`). La app sube los archivos directamente a S3 con el `Content-Type` declarado.
 - **Descargas.** La API devuelve **signed URLs de CloudFront** (`CloudFrontService`). Esto requiere:
-  - `aws.cloudfront.keyPairId`: el **ID de la llave pública** registrada en CloudFront ([4.5](#45-cloudfront));
+  - `aws.cloudfront.keyPairId`: el **ID de la llave pública** registrada en CloudFront ([3.5](#35-cloudfront));
   - `aws.cloudfront.privateKey`: la **llave privada RSA en formato PEM** correspondiente. En producción, guárdala en AWS Secrets Manager e inyéctala en el contenedor como `AWS_CLOUDFRONT_PRIVATEKEY`. No la pongas en un archivo dentro de la imagen.
 - **Credenciales de AWS.** El SDK usa la cadena de credenciales por defecto:
   - localmente, tu perfil de AWS CLI (`aws configure`, o `AWS_PROFILE`);
-  - en ECS, el **task role** ([4.6](#46-políticas-y-roles-de-iam)).
+  - en ECS, el **task role** ([3.6](#36-políticas-y-roles-de-iam)).
 
   No se ponen access keys en las propiedades.
 
-### 3.6 Compilar y ejecutar
+### 2.6 Compilar y ejecutar
 
 ```powershell
 # Ejecutar las pruebas. La única prueba (contextLoads) levanta toda la aplicación, así que necesita un
@@ -431,15 +219,15 @@ docker run -p 8080:8080 -e SPRING_PROFILES_ACTIVE=prod -e SPRING_DATASOURCE_URL=
 
 ---
 
-## 4. Recursos de AWS
+## 3. Recursos de AWS
 
 Crea todo en **una sola región**, `<AWS_REGION>`. Los valores de abajo son marcadores de posición, salvo los que se indican como nombre real.
 
-Orden recomendado: **base de datos en Supabase (3.3) → VPC/red → S3 → CloudFront → roles de IAM → Secrets Manager + Lambda → Cognito → ECR → ECS**.
+Orden recomendado: **base de datos en Supabase (2.3) → VPC/red → S3 → CloudFront → roles de IAM → Secrets Manager + Lambda → Cognito → ECR → ECS**.
 
-### 4.1 Funciones Lambda
+### 3.1 Funciones Lambda
 
-El código fuente de las cuatro funciones está en este repositorio, en la carpeta [`aws/`](../aws):
+El código fuente de las cuatro funciones está en este repositorio, en la carpeta [`aws/`](aws):
 
 | Función | Código fuente | Disparador | Layers |
 |---|---|---|---|
@@ -448,7 +236,7 @@ El código fuente de las cuatro funciones está en este repositorio, en la carpe
 | `validateFileMimeType` | `aws/validateFileMimeType.js` | Evento `ObjectCreated` de S3 | Layer de BD + layer de S3 (+ `file-type` incluido en la función) |
 | `validateMalwareCheck` | `aws/validateMalwareCheck.js` | EventBridge ← resultado de escaneo de GuardDuty Malware Protection | Layer de BD + layer de S3 |
 
-#### 4.1.1 Cómo se conectan las funciones a la base de datos
+#### 3.1.1 Cómo se conectan las funciones a la base de datos
 
 Ninguna función tiene las credenciales de la base de datos escritas en el código. En cada invocación, cada una:
 
@@ -470,14 +258,14 @@ El nombre y la región del secreto están escritos en el código, dentro de `get
 }
 ```
 
-- Usa la misma base de datos a la que apunta el backend (`spring.datasource.*`, 3.2).
+- Usa la misma base de datos a la que apunta el backend (`spring.datasource.*`, 2.2).
 - Las funciones se conectan a la base de datos **por internet**, así que **no las asocies a una VPC**. Una función Lambda dentro de una VPC no tiene acceso a internet sin un NAT gateway, y entonces no puede llegar ni a la base de datos ni a Secrets Manager.
 - **Supabase:** el tráfico de salida de Lambda es solo IPv4. Si el host directo de la base de datos solo resuelve a IPv6, usa en `host`/`port` el host y puerto del **connection pooler** de Supabase, que encuentras en *Project → Connect*.
 - El cliente no configura `ssl`. Si la base de datos exige SSL, agrega la opción `ssl` a `new Client({...})` en las cuatro funciones.
 
-#### 4.1.2 Layers de Lambda
+#### 3.1.2 Layers de Lambda
 
-Todas las funciones importan sus librerías desde layers, así que los paquetes de despliegue solo contienen el código de la función. La excepción es `file-type`, que debe incluirse en el paquete de `validateFileMimeType` (ver 4.1.6).
+Todas las funciones importan sus librerías desde layers, así que los paquetes de despliegue solo contienen el código de la función. La excepción es `file-type`, que debe incluirse en el paquete de `validateFileMimeType` (ver 3.1.6).
 
 | Layer | Dependencias de `package.json` | Asociado a |
 |---|---|---|
@@ -535,7 +323,7 @@ En bash, reemplaza `Compress-Archive` por `zip -r db-layer.zip nodejs`, y las co
 
 Cada `publish-layer-version` crea una **nueva versión del layer**. Después de reconstruir un layer, actualiza a la nueva versión todas las funciones que lo usan: *Function → Layers → Edit*.
 
-#### 4.1.3 Configuración común de las funciones
+#### 3.1.3 Configuración común de las funciones
 
 Crea cada función con *Lambda → Create function → Author from scratch* en **us-east-1**:
 
@@ -544,9 +332,9 @@ Crea cada función con *Lambda → Create function → Author from scratch* en *
 | Runtime | **Node.js 22.x** (Node.js 20.x también funciona), arquitectura `x86_64` |
 | Handler | `index.handler` |
 | Archivo de código | **`index.mjs`**. El código usa sintaxis de módulos ES (`import` / `export const handler`), así que el archivo debe ser `.mjs`, o el zip necesita un `package.json` con `"type": "module"`. Copia `aws/<function>.js` a `index.mjs` |
-| Layers | Ver 4.1.2 (*Function → Layers → Add a layer → Custom layers*) |
-| Execution role | Uno por función, o uno compartido (ver 4.6.3) |
-| VPC | **Ninguna** (ver 4.1.1) |
+| Layers | Ver 3.1.2 (*Function → Layers → Add a layer → Custom layers*) |
+| Execution role | Uno por función, o uno compartido (ver 3.6.3) |
+| VPC | **Ninguna** (ver 3.1.1) |
 | Memoria | 256 MB |
 | Timeout | Funciones de Cognito: **5 s**, porque Cognito nunca espera más de 5 segundos a un disparador. Funciones de S3/EventBridge: **30 s** |
 | Variables de entorno | Ninguna. Las credenciales vienen de Secrets Manager |
@@ -560,9 +348,9 @@ Compress-Archive -Path build\index.mjs -DestinationPath getUserRole.zip -Force
 aws lambda update-function-code --function-name getUserRole --zip-file fileb://getUserRole.zip --region us-east-1
 ```
 
-#### 4.1.4 `createUserOnDbAfterSignUp`
+#### 3.1.4 `createUserOnDbAfterSignUp`
 
-- **Disparador:** user pool de Cognito → *Post confirmation* (4.4, paso 5). La función solo actúa cuando `triggerSource` es **`PostConfirmation_ConfirmSignUp`**, que se ejecuta una vez por usuario: al confirmar el registro, y en el primer inicio de sesión de un usuario federado (Google). Los demás orígenes, como la confirmación de una contraseña olvidada, se ignoran.
+- **Disparador:** user pool de Cognito → *Post confirmation* (3.4, paso 5). La función solo actúa cuando `triggerSource` es **`PostConfirmation_ConfirmSignUp`**, que se ejecuta una vez por usuario: al confirmar el registro, y en el primer inicio de sesión de un usuario federado (Google). Los demás orígenes, como la confirmación de una contraseña olvidada, se ignoran.
 - **Qué hace:** inserta al usuario en `accounts`.
 
   | Columna | Origen |
@@ -580,16 +368,16 @@ aws lambda update-function-code --function-name getUserRole --zip-file fileb://g
   | `*@alumnos.udg.mx` | `ALUMNO` |
   | Cualquier otro | `USUARIO` |
 
-  `ADMIN` nunca se asigna automáticamente (ver 3.3, paso 4).
+  `ADMIN` nunca se asigna automáticamente (ver 2.3, paso 4).
 - **Requisitos:**
-  - el user pool debe mapear `given_name`, `family_name`, `email` y `picture` desde Google (4.4, paso 4);
-  - la función siempre devuelve el `event`. Si la inserción falla, el error solo se registra en los logs y el inicio de sesión se completa igual, pero el usuario se queda sin fila en `accounts` (ver la tabla de solución de problemas en 5).
+  - el user pool debe mapear `given_name`, `family_name`, `email` y `picture` desde Google (3.4, paso 4);
+  - la función siempre devuelve el `event`. Si la inserción falla, el error solo se registra en los logs y el inicio de sesión se completa igual, pero el usuario se queda sin fila en `accounts` (ver la tabla de solución de problemas en 4).
 - **Layers:** layer de BD.
 - **Permisos:** `secretsmanager:GetSecretValue` sobre `supabaseDb`. El permiso de Cognito para invocar la función se agrega al asociar el disparador.
 
-#### 4.1.5 `getUserRole`
+#### 3.1.5 `getUserRole`
 
-- **Disparador:** user pool de Cognito → *Pre token generation*, con **trigger event version: Basic features + access token customization (V2_0)**. Requiere el feature plan **Essentials** o **Plus** (4.4, paso 1). La versión 1 solo puede modificar el ID token, y la API solo acepta access tokens (3.4).
+- **Disparador:** user pool de Cognito → *Pre token generation*, con **trigger event version: Basic features + access token customization (V2_0)**. Requiere el feature plan **Essentials** o **Plus** (3.4, paso 1). La versión 1 solo puede modificar el ID token, y la API solo acepta access tokens (2.4).
 - **Qué hace:** se ejecuta en cada inicio de sesión y en cada refresh del token:
   1. ejecuta `SELECT role FROM accounts WHERE id = <sub>`;
   2. agrega el **claim `role`** tanto al **ID token** como al **access token** (`claimsAndScopeOverrideDetails`).
@@ -598,7 +386,7 @@ aws lambda update-function-code --function-name getUserRole --zip-file fileb://g
 - **Layers:** layer de BD.
 - **Permisos:** `secretsmanager:GetSecretValue` sobre `supabaseDb`.
 
-#### 4.1.6 `validateFileMimeType`
+#### 3.1.6 `validateFileMimeType`
 
 - **Disparador:** bucket de S3 `proyectos-modulares-cucei` → *Properties → Event notifications → Create event notification*:
   - Tipos de evento: **All object create events** (`s3:ObjectCreated:*`).
@@ -630,13 +418,13 @@ aws lambda update-function-code --function-name getUserRole --zip-file fileb://g
 
   El permiso de S3 para invocar la función se agrega al crear la notificación de evento.
 
-#### 4.1.7 `validateMalwareCheck`
+#### 3.1.7 `validateMalwareCheck`
 
 - **Disparador:** **GuardDuty Malware Protection for S3** escanea cada objeto nuevo del bucket y publica el resultado en **Amazon EventBridge**. Luego, una regla de EventBridge lo envía a esta función.
   1. *GuardDuty → Malware Protection → Protected resources → Enable for S3 bucket*:
      - bucket `proyectos-modulares-cucei`, con prefijo `projects/` (o todos los objetos);
      - etiquetado opcional;
-     - service role como en 4.6.4.
+     - service role como en 3.6.4.
   2. *EventBridge → Rules → Create rule* en el event bus **default**:
      - Event pattern:
        ```json
@@ -663,7 +451,7 @@ aws lambda update-function-code --function-name getUserRole --zip-file fileb://g
 
   El permiso de EventBridge para invocar la función se agrega al elegirla como target de la regla.
 
-#### 4.1.8 Probar las funciones
+#### 3.1.8 Probar las funciones
 
 Usa *Lambda → Test* con estos eventos:
 
@@ -681,7 +469,7 @@ Usa *Lambda → Test* con estos eventos:
 
 Revisa el resultado en CloudWatch Logs y en las filas de `accounts` / `project_files`.
 
-### 4.2 ECR
+### 3.2 ECR
 
 1. Ve a *Amazon ECR → Repositories → Create repository*. Hazlo **Private**, con el nombre `<ECR_REPO>` (por ejemplo `proyectos-modulares-api`). Activa *Scan on push*.
 2. Construye y sube la imagen:
@@ -697,14 +485,14 @@ Revisa el resultado en CloudWatch Logs y en las filas de `accounts` / `project_f
    ```
 3. Opcionalmente, agrega una lifecycle policy, por ejemplo para conservar las últimas 10 imágenes.
 
-### 4.3 ECS
+### 3.3 ECS
 
 1. **Cluster.** Ve a *Amazon ECS → Clusters → Create cluster*, con el nombre `<CLUSTER_NAME>` e infraestructura **AWS Fargate**.
 2. **Task definition.** Ve a *Task definitions → Create new*:
    - Launch type: **Fargate**. Sistema operativo: Linux/X86_64 (o ARM64 si la imagen se construye para ARM).
    - CPU / memoria: por ejemplo 0.5 vCPU / 1 GB, mínimo 512 MB.
-   - **Task execution role:** `<ECS_EXECUTION_ROLE>` con `AmazonECSTaskExecutionRolePolicy` (ver 4.6.1).
-   - **Task role:** `<ECS_TASK_ROLE>` con `ECS-role-1f339111Policy` (ver 4.6.2).
+   - **Task execution role:** `<ECS_EXECUTION_ROLE>` con `AmazonECSTaskExecutionRolePolicy` (ver 3.6.1).
+   - **Task role:** `<ECS_TASK_ROLE>` con `ECS-role-1f339111Policy` (ver 3.6.2).
    - Contenedor:
      - imagen `<ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/<ECR_REPO>:<TAG>`;
      - port mapping **8080/TCP**;
@@ -731,18 +519,18 @@ Revisa el resultado en CloudWatch Logs y en las filas de `accounts` / `project_f
      Puede que la imagen JRE de `eclipse-temurin` no incluya `curl`. En ese caso, usa solo el health check del ALB.
 3. **Service.** Ve a *Cluster → Services → Create*:
    - Launch type Fargate, task definition `<TASK_FAMILY>:<REVISION>`, tareas deseadas ≥ 1.
-   - Red como en 4.3.1.
+   - Red como en 3.3.1.
    - Balanceo de carga: *Application Load Balancer*, contenedor `8080`, target group `<TG_NAME>`.
    - Despliegue: rolling update, con el *deployment circuit breaker* y el rollback activados.
 4. **Desplegar una versión nueva.** Sube la nueva etiqueta de la imagen, registra una nueva revisión de la task definition y usa *Update service* (o *Force new deployment* con la misma etiqueta).
 
-#### 4.3.1 Configuración de red para ECS
+#### 3.3.1 Configuración de red para ECS
 
 | Recurso | Configuración |
 |---|---|
 | **VPC** | `<VPC_ID>`, al menos **2 AZs** |
 | **Subredes públicas** | `<PUBLIC_SUBNET_A>`, `<PUBLIC_SUBNET_B>`: ALB y NAT gateway |
-| **Subredes privadas** | `<PRIVATE_SUBNET_A>`, `<PRIVATE_SUBNET_B>`: tareas de ECS. La base de datos está en Supabase, fuera de AWS, y las Lambdas se ejecutan fuera de la VPC (4.1.1) |
+| **Subredes privadas** | `<PRIVATE_SUBNET_A>`, `<PRIVATE_SUBNET_B>`: tareas de ECS. La base de datos está en Supabase, fuera de AWS, y las Lambdas se ejecutan fuera de la VPC (3.1.1) |
 | **Salida a internet** | NAT gateway en una subred pública, enrutado desde las subredes privadas. Las tareas lo necesitan para llegar a la **base de datos de Supabase (TCP 5432)**, al JWKS de Cognito, a `exp.host` (Expo Push API) y a las APIs de AWS. Como alternativa, puedes usar VPC endpoints para ECR (`ecr.api`, `ecr.dkr`), **S3 (gateway)**, CloudWatch Logs y Secrets Manager, pero Supabase, `exp.host` y Cognito siguen necesitando NAT |
 | **ALB** | Internet-facing, en las subredes públicas. Listener **HTTPS:443** con un **certificado de ACM** para `<API_DOMAIN>`. Opcional: HTTP:80 → redirección a 443 |
 | **Target group** | Tipo **IP** (obligatorio para Fargate con `awsvpc`), protocolo HTTP, puerto **8080**, ruta del health check **`/actuator/health`**, código de éxito `200` |
@@ -775,13 +563,13 @@ Notas sobre estas reglas:
   - La regla de entrada **8080 desde `0.0.0.0/0`** permite que los clientes lleguen directamente a la API. Si hay un ALB delante, permite el 8080 solo desde el security group del ALB.
   - El rango de EC2 Instance Connect debe coincidir con la región de la instancia. Elimínalo si no usas el botón *Connect* de la consola.
 
-Las Lambdas se ejecutan fuera de la VPC (4.1.1) y no necesitan security group. Tanto ECS como las Lambdas llegan a Supabase por internet. Si activas *Network restrictions* en Supabase (*Project Settings → Database*), permite la Elastic IP del NAT gateway para ECS. Las Lambdas no tienen una IP fija, así que limitar la base de datos a IPs conocidas las bloquearía.
+Las Lambdas se ejecutan fuera de la VPC (3.1.1) y no necesitan security group. Tanto ECS como las Lambdas llegan a Supabase por internet. Si activas *Network restrictions* en Supabase (*Project Settings → Database*), permite la Elastic IP del NAT gateway para ECS. Las Lambdas no tienen una IP fija, así que limitar la base de datos a IPs conocidas las bloquearía.
 
 - Red del servicio de ECS: subredes privadas, `<ECS_SG>`, **Public IP: off** (con NAT).
 - Si no usas NAT y colocas las tareas en subredes públicas, activa *Public IP: on* para que puedan descargar la imagen de ECR.
-- Base de datos: alojada en Supabase (3.3). No hay ninguna base de datos dentro de la VPC, así que no necesitas un DB subnet group, un security group para la base de datos ni un bastion host. Las migraciones se ejecutan directamente desde tu PC.
+- Base de datos: alojada en Supabase (2.3). No hay ninguna base de datos dentro de la VPC, así que no necesitas un DB subnet group, un security group para la base de datos ni un bastion host. Las migraciones se ejecutan directamente desde tu PC.
 
-### 4.4 Cognito
+### 3.4 Cognito
 
 1. **User pool.** Ve a *Amazon Cognito → User pools → Create*:
    - Identificadores de inicio de sesión: **email**.
@@ -801,7 +589,7 @@ Las Lambdas se ejecutan fuera de la VPC (4.1.1) y no necesitan security group. T
    - Revocación de tokens: activada (la app llama a `/oauth2/revoke` al cerrar sesión).
    - Anota el **Client ID** (`<APP_CLIENT_ID>`).
 4. **Proveedor de identidad de Google.** Ve a *Authentication → Social and external providers → Add → Google*:
-   - Client ID y client secret de Google Cloud ([2.6](#26-google-oauth), paso 3).
+   - Client ID y client secret de Google Cloud ([README de la app §1.7](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md#17-google-oauth), paso 3).
    - Scopes autorizados: `openid email profile`.
    - Mapeo de atributos:
 
@@ -821,7 +609,7 @@ Las Lambdas se ejecutan fuera de la VPC (4.1.1) y no necesitan security group. T
 
 6. **Duración de los tokens.** Los valores por defecto funcionan: access/ID 1 h, refresh 30 días. El claim del rol se actualiza cada vez que se renueva el access token.
 
-### 4.5 CloudFront
+### 3.5 CloudFront
 
 El bucket se mantiene **privado**. Los archivos solo se sirven mediante signed URLs de CloudFront.
 
@@ -830,7 +618,7 @@ El bucket se mantiene **privado**. Los archivos solo se sirven mediante signed U
    openssl genrsa -traditional -out cloudfront_private_key.pem 2048
    openssl rsa -pubout -in cloudfront_private_key.pem -out cloudfront_public_key.pem
    ```
-   `-traditional` escribe la llave en formato PKCS#1 (`BEGIN RSA PRIVATE KEY`), que es el formato que espera el backend (3.2). OpenSSL 3 escribe PKCS#8 por defecto. Para convertir una llave existente, ejecuta `openssl rsa -in old_key.pem -traditional -out cloudfront_private_key.pem`.
+   `-traditional` escribe la llave en formato PKCS#1 (`BEGIN RSA PRIVATE KEY`), que es el formato que espera el backend (2.2). OpenSSL 3 escribe PKCS#8 por defecto. Para convertir una llave existente, ejecuta `openssl rsa -in old_key.pem -traditional -out cloudfront_private_key.pem`.
 2. **Llave pública.** Ve a *CloudFront → Key management → Public keys → Create* y pega `cloudfront_public_key.pem`. Su **ID** es `aws.cloudfront.keyPairId`.
 3. **Key group.** Ve a *Key groups → Create* y agrega la llave pública.
 4. **Distribución.** Ve a *Create distribution*:
@@ -866,9 +654,9 @@ El bucket guarda todos los archivos, imágenes y plantillas de los proyectos. **
 | Object ownership | *Bucket owner enforced* (ACLs desactivadas) |
 | Bucket policy | Solo la declaración del OAC de CloudFront de arriba (`s3:GetObject` para la distribución) |
 | CORS | Permite las subidas con presigned URLs (abajo) |
-| Notificación de evento | `s3:ObjectCreated:*`, prefijo `projects/` → `validateFileMimeType` (4.1.6) |
-| GuardDuty Malware Protection | Activado para este bucket → EventBridge → `validateMalwareCheck` (4.1.7) |
-| Acceso del backend | Solo mediante el task role de ECS (4.6.2) |
+| Notificación de evento | `s3:ObjectCreated:*`, prefijo `projects/` → `validateFileMimeType` (3.1.6) |
+| GuardDuty Malware Protection | Activado para este bucket → EventBridge → `validateMalwareCheck` (3.1.7) |
+| Acceso del backend | Solo mediante el task role de ECS (3.6.2) |
 
 Configuración de CORS:
 
@@ -894,9 +682,9 @@ Estructura de las llaves de los objetos, creada por el backend:
 
 Al eliminar un proyecto se borra su directorio `projects/{id}/`.
 
-### 4.6 Políticas y roles de IAM
+### 3.6 Políticas y roles de IAM
 
-#### 4.6.1 Task execution role de ECS (`<ECS_EXECUTION_ROLE>`)
+#### 3.6.1 Task execution role de ECS (`<ECS_EXECUTION_ROLE>`)
 
 Lo usa el agente de ECS para descargar la imagen y escribir los logs:
 
@@ -914,7 +702,7 @@ Lo usa el agente de ECS para descargar la imagen y escribir los logs:
   }
   ```
 
-#### 4.6.2 Task role de ECS (`<ECS_TASK_ROLE>`)
+#### 3.6.2 Task role de ECS (`<ECS_TASK_ROLE>`)
 
 Lo usa la **aplicación** (cadena de credenciales por defecto del AWS SDK) para trabajar con S3. Su trust policy es `ecs-tasks.amazonaws.com`, y tiene la policy inline/administrada por el cliente **`ECS-role-1f339111Policy`**:
 
@@ -938,29 +726,9 @@ Lo usa la **aplicación** (cadena de credenciales por defecto del AWS SDK) para 
 }
 ```
 
-> ⚠️ **Nota:** `s3:ListBucket` es una acción **a nivel de bucket**. Solo aplica al ARN del bucket (`arn:aws:s3:::proyectos-modulares-cucei`), no a `.../*`, así que la policy de arriba nunca la concede. El backend lista objetos al borrar el directorio de S3 de un proyecto. La versión recomendada separa las declaraciones:
->
-> ```json
-> {
->   "Version": "2012-10-17",
->   "Statement": [
->     {
->       "Effect": "Allow",
->       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
->       "Resource": "arn:aws:s3:::proyectos-modulares-cucei/*"
->     },
->     {
->       "Effect": "Allow",
->       "Action": "s3:ListBucket",
->       "Resource": "arn:aws:s3:::proyectos-modulares-cucei"
->     }
->   ]
-> }
-> ```
-
 La firma de URLs de CloudFront se hace localmente con la llave privada, así que el task role **no** necesita permisos de CloudFront.
 
-#### 4.6.3 Execution roles de Lambda
+#### 3.6.3 Execution roles de Lambda
 
 Un rol por función, o uno compartido. Trust policy: `lambda.amazonaws.com`.
 
@@ -1002,31 +770,31 @@ Policy de S3 para las funciones de validación. Quita `s3:GetObject` para `valid
 
 Los permisos basados en recursos (quién puede invocar cada función) se agregan automáticamente al asociar el disparador desde Cognito, S3 o EventBridge en la consola.
 
-#### 4.6.4 Rol de GuardDuty Malware Protection
+#### 3.6.4 Rol de GuardDuty Malware Protection
 
 Al activar Malware Protection for S3, GuardDuty pide (o crea) un service role que pueda leer el bucket, etiquetar objetos y publicar en EventBridge. Usa la plantilla de policy que proporciona GuardDuty para el bucket `proyectos-modulares-cucei`.
 
 ---
 
-## 5. Lista de verificación de despliegue y solución de problemas
+## 4. Lista de verificación de despliegue y solución de problemas
 
-### Lista de verificación
+### 4.1 Lista de verificación
 
-- [ ] VPC, subredes, NAT y security groups (4.3.1)
-- [ ] Proyecto de Supabase creado; datos de conexión del session pooler anotados; migraciones de Flyway aplicadas (3.3)
-- [ ] Bucket de S3 con el acceso público bloqueado y CORS configurado (4.5)
-- [ ] Distribución de CloudFront + OAC + key group; bucket policy aplicada (4.5)
-- [ ] Roles de IAM: ECS execution, ECS task, Lambda (4.6)
-- [ ] Secreto `supabaseDb` en us-east-1; layers de BD y de S3 publicados; las cuatro Lambdas desplegadas (`index.mjs`, Node.js 22.x, sin VPC) con sus disparadores (4.1)
-- [ ] User pool de Cognito (Essentials), dominio, app client, IdP de Google y disparadores (4.4)
-- [ ] Cliente de OAuth de Google Cloud con la redirección `https://<COGNITO_DOMAIN>/oauth2/idpresponse` (2.6)
-- [ ] Imagen subida a ECR (4.2); servicio de ECS saludable detrás del ALB (4.3)
+- [ ] VPC, subredes, NAT y security groups (3.3.1)
+- [ ] Proyecto de Supabase creado; datos de conexión del session pooler anotados; migraciones de Flyway aplicadas (2.3)
+- [ ] Bucket de S3 con el acceso público bloqueado y CORS configurado (3.5)
+- [ ] Distribución de CloudFront + OAC + key group; bucket policy aplicada (3.5)
+- [ ] Roles de IAM: ECS execution, ECS task, Lambda (3.6)
+- [ ] Secreto `supabaseDb` en us-east-1; layers de BD y de S3 publicados; las cuatro Lambdas desplegadas (`index.mjs`, Node.js 22.x, sin VPC) con sus disparadores (3.1)
+- [ ] User pool de Cognito (Essentials), dominio, app client, IdP de Google y disparadores (3.4)
+- [ ] Cliente de OAuth de Google Cloud con la redirección `https://<COGNITO_DOMAIN>/oauth2/idpresponse` ([README de la app §1.7](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md#17-google-oauth))
+- [ ] Imagen subida a ECR (3.2); servicio de ECS saludable detrás del ALB (3.3)
 - [ ] `https://<API_DOMAIN>/actuator/health` devuelve `{"status":"UP"}`
-- [ ] `.env` de la app completo; `google-services.json` de Firebase + llave FCM en EAS (2.4, 2.5)
-- [ ] Compilación de EAS instalada; el inicio de sesión con Google funciona; primer administrador promovido (3.3)
+- [ ] `.env` de la app completo; `google-services.json` de Firebase + llave FCM en EAS ([README de la app §1.5](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md#15-variables-de-entorno-env), [README de la app §1.6](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md#16-notificaciones-con-firebase))
+- [ ] Compilación de EAS instalada; el inicio de sesión con Google funciona; primer administrador promovido (2.3)
 - [ ] Banderas de producción `APP_EVALUATION_ENFORCEDATE=true` / `APP_PREEVALUATION_ENFORCEDATE=true`
 
-### Solución de problemas
+### 4.2 Solución de problemas
 
 | Síntoma | Causa probable |
 |---|---|
@@ -1039,14 +807,14 @@ Al activar Malware Protection for S3, GuardDuty pide (o crea) un service role qu
 | La Lambda falla con `Cannot use import statement outside a module` | El archivo de código se llama `index.js` en lugar de `index.mjs` (o falta `"type": "module"`) |
 | Los archivos subidos se quedan pendientes y nunca llegan a `REVISION` | Falta la notificación de evento de S3 o la regla de EventBridge, así que una de las dos validaciones nunca se ejecuta |
 | Archivos válidos se borran inmediatamente | `validateFileMimeType` no pudo detectar el tipo (texto plano, CSV), o la app declaró un `Content-Type` distinto del tipo real del archivo |
-| El backend o Flyway no se conectan a Supabase (`UnknownHost`, `Network is unreachable`, timeouts) | Se usa el host de *Direct connection* (solo IPv6) desde AWS o desde una red IPv4. Usa el host del **session pooler** (3.3); el usuario debe ser `postgres.<SUPABASE_PROJECT_REF>`; las *Network restrictions* de Supabase bloquean la IP del NAT |
+| El backend o Flyway no se conectan a Supabase (`UnknownHost`, `Network is unreachable`, timeouts) | Se usa el host de *Direct connection* (solo IPv6) desde AWS o desde una red IPv4. Usa el host del **session pooler** (2.3); el usuario debe ser `postgres.<SUPABASE_PROJECT_REF>`; las *Network restrictions* de Supabase bloquean la IP del NAT |
 | Errores `prepared statement "S_1" already exists` | Conexión a través del pooler en modo *transaction* (puerto 6543). Usa el session pooler en el puerto 5432 |
-| El backend falla al iniciar en `CloudFrontService.loadSigningKey` (`ClassCastException`, o un `NullPointerException` desde `PEMKeyPair`) | La llave privada de CloudFront es PKCS#8 (`BEGIN PRIVATE KEY`), o se perdieron sus saltos de línea. Conviértela con `openssl rsa -traditional`, y usa escapes `\n` en `.properties` (3.2) |
+| El backend falla al iniciar en `CloudFrontService.loadSigningKey` (`ClassCastException`, o un `NullPointerException` desde `PEMKeyPair`) | La llave privada de CloudFront es PKCS#8 (`BEGIN PRIVATE KEY`), o se perdieron sus saltos de línea. Conviértela con `openssl rsa -traditional`, y usa escapes `\n` en `.properties` (2.2) |
 | El backend falla al iniciar con un error de validación del esquema | No se aplicaron las migraciones. Ejecuta `flyway:migrate` contra esa base de datos |
 | Las tareas de ECS se quedan en *PENDING* / `CannotPullContainerError` | No hay ruta hacia ECR: falta NAT o VPC endpoints, o la IP pública está desactivada en una subred pública; al execution role le falta `AmazonECSTaskExecutionRolePolicy` |
 | Los targets del ALB aparecen *unhealthy* | El target group no es tipo IP / puerto 8080 / ruta `/actuator/health`; `<ECS_SG>` no permite el 8080 desde `<ALB_SG>` |
 | Falla la subida a la presigned URL | URL expirada (`aws.s3.presign-duration-seconds`), `Content-Type` distinto, task role sin `s3:PutObject` |
 | Los archivos no abren / CloudFront devuelve **403** | `keyPairId` y llave privada no corresponden; el key group no es de confianza para la distribución; falta la declaración del OAC en la bucket policy |
-| Al borrar un proyecto quedan objetos en S3 | Al task role le falta `s3:ListBucket` sobre el **ARN del bucket** (ver 4.6.2) |
-| Las notificaciones push nunca llegan (Android) | Falta `google-services.json` en la compilación, o no se subió la llave FCM V1 a EAS; se está probando en un emulador; `EXPO_ACCESS_TOKEN` es obligatorio pero no está configurado |
-| El botón de Google muestra `redirect_mismatch` | El callback `proyectosmodulares://login` no está en el app client, o la URI de redirección de Google no es `https://<COGNITO_DOMAIN>/oauth2/idpresponse` |
+| Al borrar un proyecto quedan objetos en S3 | Al task role le falta `s3:ListBucket` sobre el **ARN del bucket** (ver 3.6.2) |
+
+Para problemas del lado de la app (notificaciones push, inicio de sesión con Google), consulta la [solución de problemas del README de la app](https://github.com/Roberto-S-C/proyectos-modulares/blob/master/README.es.md#110-solución-de-problemas).
